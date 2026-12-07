@@ -8,8 +8,9 @@
 --   otherwise      : counter holds its value
 --   i_set has priority over i_enable.
 --
--- In the keyboard controller it counts the bits of a PS/2 frame: the FSM
--- holds i_set while idle and pulses i_enable once per received bit.
+-- Reused from Lab 4. In the UART, TX_FSM uses one to count the data bits it
+-- has sent. RX_FSM uses two: one counts the x8 ticks between samples and the
+-- other counts the bits received.
 --------------------------------------------------------------------------------
 LIBRARY ieee;
 USE ieee.std_logic_1164.ALL;
