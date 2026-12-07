@@ -38,18 +38,18 @@ architecture struct of RX_FSM is
     END COMPONENT;
 
     SIGNAL y2, y1, y0, y2b, y1b, y0b     : STD_LOGIC;   -- present state and its complement
-    SIGNAL B, bit9, clk2, clk6 : STD_LOGIC;   -- FSM inputs F, C9 and C11
+    SIGNAL B, bit9, clk2, clk6 : STD_LOGIC;   -- FSM inputs: BClkx8 tick, bit_ctr >= 9, clk_ctr >= 2, clk_ctr >= 6
     SIGNAL shift_rsr, load_rdr, set_rdrf, inc_bit_ctr, rst_bit_ctr, inc_clk_ctr, rst_clk_ctr, set_fe : STD_LOGIC; -- FSM Outputs
     SIGNAL int_Y2, int_Y1, int_Y0        : STD_LOGIC;   -- next state
 
     SIGNAL clk_ctr, bit_ctr : STD_LOGIC_VECTOR(3 downto 0);
-    SIGNAL clk_ctr_resetBar, bit_ctr_resetBar, clk_ctr_en, bit_ctr_en : STD_LOGIC;
-begin
+    SIGNAL clk_ctr_set, bit_ctr_set, clk_ctr_en, bit_ctr_en : STD_LOGIC;
+
     B <= i_bclkx8_en;
     
-    int_Y2 <= (y2 and (not B)) or (y1 and y0b) or (y2b and y1 and B) or (y1 and B and bit9) or (y1 and b and (not clk2)) or (y1 and B and (not clk6));
+    int_Y2 <= (y2 and (not B)) or (y1 and y0b) or (y2b and y1 and B) or (y1 and B and bit9) or (y1 and B and (not clk2)) or (y1 and B and (not clk6));
     int_Y1 <= (y1 and (not B)) or (y1 and y0) or (y0 and B and clk2);
-    int_Y0 <= (y0 and (not B)) or (y2b and (not RX) and B) or (y2b and y0) or (y0 and (not bit9)) or (y0 and clk6);
+    int_Y0 <= (y0 and (not B)) or (y2b and (not RX) and B) or (y2b and y0) or (y0 and (not bit9)) or (y0 and (not clk6));
 
     shift_rsr <= y2b and y1;
     load_rdr <= y2 and y1b;
@@ -60,8 +60,8 @@ begin
     rst_clk_ctr <= y0b or (y2b and y1);
     set_fe <= y2 and y1 and y0b and (not RX);
 
-    clk_ctr_resetBar <= i_resetBar and (not (rst_clk_ctr and B));
-    bit_ctr_resetBar <= i_resetBar and (not (rst_bit_ctr and B));
+    clk_ctr_set <= rst_clk_ctr and B;
+    bit_ctr_set <= rst_bit_ctr and B;
     clk_ctr_en       <= inc_clk_ctr and B;
     bit_ctr_en       <= inc_bit_ctr and B;
 
@@ -106,8 +106,8 @@ begin
     u_clk_ctr : counter4bit 
         port map(
             i_clock    => i_clock,
-            i_resetBar => clk_ctr_resetBar,
-            i_set      => '0',
+            i_resetBar => i_resetBar,
+            i_set      => clk_ctr_set,
             i_enable   => clk_ctr_en,
             o_count    => clk_ctr
         );
@@ -115,8 +115,8 @@ begin
     u_bit_ctr : counter4bit
         port map(
             i_clock    => i_clock,
-            i_resetBar => bit_ctr_resetBar,
-            i_set      => '0',
+            i_resetBar => i_resetBar,
+            i_set      => bit_ctr_set,
             i_enable   => bit_ctr_en,
             o_count    => bit_ctr
         );
