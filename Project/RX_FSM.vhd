@@ -44,6 +44,7 @@ architecture struct of RX_FSM is
 
     SIGNAL clk_ctr, bit_ctr : STD_LOGIC_VECTOR(3 downto 0);
     SIGNAL clk_ctr_set, bit_ctr_set, clk_ctr_en, bit_ctr_en : STD_LOGIC;
+begin
 
     B <= i_bclkx8_en;
     
