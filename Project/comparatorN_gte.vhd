@@ -3,9 +3,11 @@
 -- Structural: ripple comparison chain from LSB to MSB.
 -- o_gte = '1' when i_a >= i_b (unsigned).
 --
--- Used twice in fsmController of the keyboard controller, with N = 4:
---   counter >= 9  : start bit and 8 data bits are in, skip the remaining bits
---   counter >= 11 : all 11 bits of the PS/2 frame received, back to idle
+-- Reused from Lab 4. In the UART it is used with N = 4:
+--   TX_FSM : bit_ctr >= 7  (the last data bit is being sent)
+--   RX_FSM : clk_ctr >= 2  (wait to reach the middle of the start bit)
+--            clk_ctr >= 6  (wait one bit period between samples)
+--            bit_ctr >= 9  (start bit and 8 data bits are in)
 --------------------------------------------------------------------------------
 LIBRARY ieee;
 USE ieee.std_logic_1164.ALL;
