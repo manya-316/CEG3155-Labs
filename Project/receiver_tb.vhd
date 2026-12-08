@@ -30,21 +30,21 @@ ARCHITECTURE testbench OF receiver_tb IS
         );
     END COMPONENT;
 
-    CONSTANT CLK_PERIOD : TIME    := 10 ns;                      -- 100 MHz
-    CONSTANT TICK_DIV   : INTEGER := 4;                          -- clocks per x8 pulse
+    CONSTANT CLK_PERIOD : TIME    := 10 ns; -- 100 MHz
+    CONSTANT TICK_DIV   : INTEGER := 4;  -- clocks per x8 pulse
     CONSTANT BIT_TIME   : TIME    := CLK_PERIOD * TICK_DIV * 8;  -- one bit on RxD
 
     CONSTANT N_BYTES : INTEGER := 9;
     TYPE byte_array IS ARRAY (0 TO N_BYTES-1) OF STD_LOGIC_VECTOR(7 DOWNTO 0);
     CONSTANT MESSAGE : byte_array := (
-        x"55", x"00", x"FF",                       -- test patterns
+        x"55", x"00", x"FF",  -- test patterns
         x"4D", x"67", x"5F", x"53", x"72", x"0D"   -- "Mg_Sr" + carriage return
     );
 
     SIGNAL clk       : STD_LOGIC := '0';
     SIGNAL resetBar  : STD_LOGIC := '0';
     SIGNAL bclkx8_en : STD_LOGIC := '0';
-    SIGNAL rxd       : STD_LOGIC := '1';                          -- serial line, idles high
+    SIGNAL rxd       : STD_LOGIC := '1'; -- serial line, idles high
     SIGNAL readRDR   : STD_LOGIC := '0';
     SIGNAL rdr       : STD_LOGIC_VECTOR(7 DOWNTO 0);
     SIGNAL rdrf, oe, fe : STD_LOGIC;
@@ -104,16 +104,16 @@ BEGIN
         ) IS
         BEGIN
             WAIT UNTIL falling_edge(clk);
-            WAIT FOR 3 ns;                           -- move off the clock edge on purpose
-            rxd <= '0';                              -- start bit
+            WAIT FOR 3 ns; -- move off the clock edge on purpose
+            rxd <= '0'; -- start bit
             WAIT FOR BIT_TIME;
-            FOR b IN 0 TO 7 LOOP                     -- eight data bits, LSB first
+            FOR b IN 0 TO 7 LOOP -- eight data bits, LSB first
                 rxd <= data(b);
                 WAIT FOR BIT_TIME;
             END LOOP;
-            rxd <= stop_bit;                         -- stop bit
+            rxd <= stop_bit; -- stop bit
             WAIT FOR BIT_TIME;
-            rxd <= '1';                              -- back to idle
+            rxd <= '1';  -- back to idle
         END PROCEDURE send_frame;
 
         -- "CPU": read RDR, which clears the flags
@@ -155,7 +155,7 @@ BEGIN
         WAIT FOR 5 * CLK_PERIOD;
         WAIT UNTIL falling_edge(clk);
         resetBar <= '1';
-        WAIT FOR 2 * BIT_TIME;                       -- idle line: nothing must be received
+        WAIT FOR 2 * BIT_TIME; -- idle line: nothing must be received
 
         IF rdrf /= '0' OR oe /= '0' OR fe /= '0' THEN
             errors := errors + 1;
@@ -175,9 +175,9 @@ BEGIN
         END LOOP;
 
         -- Test 2: overrun, two frames with no read in between
-        send_frame(x"41", '1');                      -- 'A'
+        send_frame(x"41", '1');-- 'A'
         WAIT FOR 2 * BIT_TIME;
-        send_frame(x"42", '1');                      -- 'B'
+        send_frame(x"42", '1'); -- 'B'
         check("Overrun", x"42", '1', '1', '0');
         read_rdr;
         IF rdrf /= '0' OR oe /= '0' THEN

@@ -28,14 +28,14 @@ ARCHITECTURE testbench OF transmitter_tb IS
         );
     END COMPONENT;
 
-    CONSTANT CLK_PERIOD : TIME    := 10 ns;                  -- 100 MHz
-    CONSTANT TICK_DIV   : INTEGER := 16;                     -- clocks per baud pulse
+    CONSTANT CLK_PERIOD : TIME    := 10 ns; -- 100 MHz
+    CONSTANT TICK_DIV   : INTEGER := 16;-- clocks per baud pulse
     CONSTANT BIT_TIME   : TIME    := CLK_PERIOD * TICK_DIV;  -- one bit on TxD
 
     CONSTANT N_BYTES : INTEGER := 9;
     TYPE byte_array IS ARRAY (0 TO N_BYTES-1) OF STD_LOGIC_VECTOR(7 DOWNTO 0);
     CONSTANT MESSAGE : byte_array := (
-        x"55", x"00", x"FF",                       -- test patterns
+        x"55", x"00", x"FF",  -- test patterns
         x"4D", x"67", x"5F", x"53", x"72", x"0D"   -- "Mg_Sr" + carriage return
     );
 
@@ -108,16 +108,16 @@ BEGIN
 
         FOR i IN 0 TO N_BYTES-1 LOOP
             WAIT UNTIL falling_edge(clk);
-            WHILE tdre /= '1' LOOP                   -- wait until TDR is free
+            WHILE tdre /= '1' LOOP  -- wait until TDR is free
                 WAIT UNTIL falling_edge(clk);
             END LOOP;
 
-            data    <= MESSAGE(i);                   -- write the byte
+            data    <= MESSAGE(i);-- write the byte
             loadTDR <= '1';
             WAIT UNTIL falling_edge(clk);
             loadTDR <= '0';
 
-            IF tdre /= '0' THEN                      -- TDR is full now
+            IF tdre /= '0' THEN  -- TDR is full now
                 errors := errors + 1;
                 REPORT "TDRE did not go to '0' after writing byte " & INTEGER'IMAGE(i) SEVERITY ERROR;
             END IF;
@@ -139,19 +139,19 @@ BEGIN
         END IF;
 
         FOR i IN 0 TO N_BYTES-1 LOOP
-            WAIT UNTIL falling_edge(txd);            -- start bit begins
-            WAIT FOR BIT_TIME / 2;                   -- middle of the start bit
+            WAIT UNTIL falling_edge(txd); -- start bit begins
+            WAIT FOR BIT_TIME / 2;  -- middle of the start bit
             IF txd /= '0' THEN
                 errors := errors + 1;
                 REPORT "Frame " & INTEGER'IMAGE(i) & ": start bit is not low" SEVERITY ERROR;
             END IF;
 
-            FOR b IN 0 TO 7 LOOP                     -- eight data bits, LSB first
+            FOR b IN 0 TO 7 LOOP  -- eight data bits, LSB first
                 WAIT FOR BIT_TIME;
                 rx(b) := txd;
             END LOOP;
 
-            WAIT FOR BIT_TIME;                       -- middle of the stop bit
+            WAIT FOR BIT_TIME;-- middle of the stop bit
             IF txd /= '1' THEN
                 errors := errors + 1;
                 REPORT "Frame " & INTEGER'IMAGE(i) & ": stop bit is not high" SEVERITY ERROR;
@@ -172,7 +172,7 @@ BEGIN
             END IF;
         END LOOP;
 
-        WAIT FOR 3 * BIT_TIME;                       -- line must stay idle afterwards
+        WAIT FOR 3 * BIT_TIME; -- line must stay idle afterwards
         IF txd /= '1' THEN
             errors := errors + 1;
             REPORT "TxD did not return to idle" SEVERITY ERROR;

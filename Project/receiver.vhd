@@ -19,9 +19,9 @@ ENTITY receiver IS
     PORT (
         i_clock     : IN  STD_LOGIC;
         i_resetBar  : IN  STD_LOGIC;
-        i_bclkx8_en : IN  STD_LOGIC;                      -- 8 pulses per bit, from baudRateGen
+        i_bclkx8_en : IN  STD_LOGIC; -- 8 pulses per bit, from baudRateGen
         i_rxd       : IN  STD_LOGIC;
-        i_readRDR   : IN  STD_LOGIC;                      -- CPU reads RDR
+        i_readRDR   : IN  STD_LOGIC;   -- CPU reads RDR
         o_data      : OUT STD_LOGIC_VECTOR(7 DOWNTO 0);
         o_rdrf      : OUT STD_LOGIC;
         o_oe        : OUT STD_LOGIC;

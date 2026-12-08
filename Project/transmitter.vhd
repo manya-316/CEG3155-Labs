@@ -17,8 +17,8 @@ ENTITY transmitter IS
     PORT (
         i_clock    : IN  STD_LOGIC;
         i_resetBar : IN  STD_LOGIC;
-        i_bclk_en  : IN  STD_LOGIC;                      -- 1 pulse per bit, from baudRateGen
-        i_loadTDR  : IN  STD_LOGIC;                      -- CPU writes TDR
+        i_bclk_en  : IN  STD_LOGIC; -- 1 pulse per bit, from baudRateGen
+        i_loadTDR  : IN  STD_LOGIC; -- CPU writes TDR
         i_data     : IN  STD_LOGIC_VECTOR(7 DOWNTO 0);
         o_tdre     : OUT STD_LOGIC;
         o_txd      : OUT STD_LOGIC
