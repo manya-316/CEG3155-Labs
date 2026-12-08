@@ -1,5 +1,5 @@
 --------------------------------------------------------------------------------
--- TX_FSM_tb--
+-- TX_FSM_tb
 -- The testbench plays the role of everything around the FSM:
 --   * a 100 MHz clock and an active-low reset
 --   * a baud tick (one clock wide) every TICK_DIV clocks. A small divider is
