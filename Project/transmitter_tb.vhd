@@ -1,13 +1,5 @@
---------------------------------------------------------------------------------
 -- transmitter_tb : self-checking testbench for transmitter
---
--- The testbench plays the CPU and the PC:
---   * "CPU": waits for TDRE = '1', then writes the next byte into TDR and
---     checks that TDRE drops to '0' right after the write
---   * "PC": watches o_txd, samples the middle of every bit and compares the
---     byte it rebuilds with the byte that was written
--- The baud pulse comes every TICK_DIV clocks 
----------------------------------------------------------------------------------
+
 LIBRARY ieee;
 USE ieee.std_logic_1164.ALL;
 USE ieee.numeric_std.ALL;
@@ -28,15 +20,15 @@ ARCHITECTURE testbench OF transmitter_tb IS
         );
     END COMPONENT;
 
-    CONSTANT CLK_PERIOD : TIME    := 10 ns; -- 100 MHz
-    CONSTANT TICK_DIV   : INTEGER := 16;-- clocks per baud pulse
-    CONSTANT BIT_TIME   : TIME    := CLK_PERIOD * TICK_DIV;  -- one bit on TxD
+    CONSTANT CLK_PERIOD : TIME    := 10 ns;
+    CONSTANT TICK_DIV   : INTEGER := 16;
+    CONSTANT BIT_TIME   : TIME    := CLK_PERIOD * TICK_DIV;
 
     CONSTANT N_BYTES : INTEGER := 9;
     TYPE byte_array IS ARRAY (0 TO N_BYTES-1) OF STD_LOGIC_VECTOR(7 DOWNTO 0);
     CONSTANT MESSAGE : byte_array := (
-        x"55", x"00", x"FF",  -- test patterns
-        x"4D", x"67", x"5F", x"53", x"72", x"0D"   -- "Mg_Sr" + carriage return
+        x"55", x"00", x"FF",
+        x"4D", x"67", x"5F", x"53", x"72", x"0D"
     );
 
     SIGNAL clk       : STD_LOGIC := '0';
@@ -47,11 +39,12 @@ ARCHITECTURE testbench OF transmitter_tb IS
     SIGNAL tdre      : STD_LOGIC;
     SIGNAL txd       : STD_LOGIC;
 
-    SIGNAL rx_byte   : STD_LOGIC_VECTOR(7 DOWNTO 0) := (OTHERS => '0');  -- last byte decoded from TxD
+    SIGNAL rx_byte   : STD_LOGIC_VECTOR(7 DOWNTO 0) := (OTHERS => '0');
     SIGNAL cpu_errors : INTEGER := 0;
     SIGNAL sim_done  : BOOLEAN := FALSE;
 BEGIN
 
+    -- device under test
     dut : transmitter
         PORT MAP (
             i_clock    => clk,
@@ -63,7 +56,7 @@ BEGIN
             o_txd      => txd
         );
 
-    -- 100 MHz clock, stops when the test is finished
+    -- 100 MHz clock
     clock_gen : PROCESS
     BEGIN
         WHILE NOT sim_done LOOP
@@ -75,7 +68,7 @@ BEGIN
         WAIT;
     END PROCESS clock_gen;
 
-    -- Baud pulse: high for one clock out of every TICK_DIV
+    -- enable pulse, one clock wide
     tick_gen : PROCESS (clk, resetBar)
         VARIABLE count : INTEGER RANGE 0 TO TICK_DIV-1 := 0;
     BEGIN
@@ -93,7 +86,7 @@ BEGIN
         END IF;
     END PROCESS tick_gen;
 
-    -- "CPU": write a byte whenever TDRE = '1'
+    -- CPU writes a byte when TDRE = 1
     cpu : PROCESS
         VARIABLE errors : INTEGER := 0;
     BEGIN
@@ -108,16 +101,16 @@ BEGIN
 
         FOR i IN 0 TO N_BYTES-1 LOOP
             WAIT UNTIL falling_edge(clk);
-            WHILE tdre /= '1' LOOP  -- wait until TDR is free
+            WHILE tdre /= '1' LOOP
                 WAIT UNTIL falling_edge(clk);
             END LOOP;
 
-            data    <= MESSAGE(i);-- write the byte
+            data    <= MESSAGE(i);
             loadTDR <= '1';
             WAIT UNTIL falling_edge(clk);
             loadTDR <= '0';
 
-            IF tdre /= '0' THEN  -- TDR is full now
+            IF tdre /= '0' THEN
                 errors := errors + 1;
                 REPORT "TDRE did not go to '0' after writing byte " & INTEGER'IMAGE(i) SEVERITY ERROR;
             END IF;
@@ -127,7 +120,7 @@ BEGIN
         WAIT;
     END PROCESS cpu;
 
-    -- "PC": rebuild each byte from the TxD line and check it
+    -- PC rebuilds each byte from TxD
     pc : PROCESS
         VARIABLE rx     : STD_LOGIC_VECTOR(7 DOWNTO 0);
         VARIABLE errors : INTEGER := 0;
@@ -139,19 +132,19 @@ BEGIN
         END IF;
 
         FOR i IN 0 TO N_BYTES-1 LOOP
-            WAIT UNTIL falling_edge(txd); -- start bit begins
-            WAIT FOR BIT_TIME / 2;  -- middle of the start bit
+            WAIT UNTIL falling_edge(txd);
+            WAIT FOR BIT_TIME / 2;
             IF txd /= '0' THEN
                 errors := errors + 1;
                 REPORT "Frame " & INTEGER'IMAGE(i) & ": start bit is not low" SEVERITY ERROR;
             END IF;
 
-            FOR b IN 0 TO 7 LOOP  -- eight data bits, LSB first
+            FOR b IN 0 TO 7 LOOP
                 WAIT FOR BIT_TIME;
                 rx(b) := txd;
             END LOOP;
 
-            WAIT FOR BIT_TIME;-- middle of the stop bit
+            WAIT FOR BIT_TIME;
             IF txd /= '1' THEN
                 errors := errors + 1;
                 REPORT "Frame " & INTEGER'IMAGE(i) & ": stop bit is not high" SEVERITY ERROR;
@@ -172,7 +165,7 @@ BEGIN
             END IF;
         END LOOP;
 
-        WAIT FOR 3 * BIT_TIME; -- line must stay idle afterwards
+        WAIT FOR 3 * BIT_TIME;
         IF txd /= '1' THEN
             errors := errors + 1;
             REPORT "TxD did not return to idle" SEVERITY ERROR;

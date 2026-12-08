@@ -1,9 +1,5 @@
---------------------------------------------------------------------------------
--- mux2to1N : N-bit 2-to-1 multiplexer
--- i_sel = '0' -> o_y = i_a ;  i_sel = '1' -> o_y = i_b
--- Used to select (MS counter, MSC_MAX) vs (SS counter, SSC_MAX) for the
--- shared comparator, and to pick the active digit's segments for the display.
---------------------------------------------------------------------------------
+-- mux2to1N : N-bit 2-to-1 mux, i_sel = 0 picks i_a
+
 LIBRARY ieee;
 USE ieee.std_logic_1164.ALL;
 

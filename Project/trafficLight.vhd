@@ -1,39 +1,22 @@
---------------------------------------------------------------------------------
--- trafficLight : traffic light controller of Lab 3, adapted for the project
--- Same structural netlist as diagram_final_lab3:
---   clk_div (x2)  -> 1 Hz tick for counters/timers, 100 Hz tick for debouncer
---   debouncer     -> clean car sensor (SSCS)
---   counterN (x4) -> MS green counter, SS green counter, MT timer, ST timer
---   mux2to1N (x2) + comparatorN -> shared "green time expired" comparator
---   comparatorN (x2) -> yellow timers expired (fixed MT / ST constants)
---   fsmController -> state machine and light outputs
---   binToBCD + displayController -> bonus count display (digits AN0 and AN4)
---
--- Changes from Lab 3:
---   * new output o_state_info : state of the light as a 2-bit binary number,
---     for the UART FSM (00 = Mg Sr, 01 = My Sr, 10 = Mr Sg, 11 = Mr Sy).
---     fsmController uses a Gray code (S2 = 11, S3 = 10), so it is converted:
---        o_state_info(1) = s2 OR s3   (= y1)
---        o_state_info(0) = s1 OR s3   (= y1 XOR y0)
---   * LOAD_FSM is gone: the FSM is always enabled
---   * the car sensor and switches are plain ports (pins are set in the xdc)
---------------------------------------------------------------------------------
+-- trafficLight : Lab 3 traffic light controller with state_info output
+-- state_info: 00 Mg_Sr, 01 My_Sr, 10 Mr_Sg, 11 Mr_Sy
+
 LIBRARY ieee;
 USE ieee.std_logic_1164.ALL;
 
 ENTITY trafficLight IS
     GENERIC (
-        G_ONE_SECOND : POSITIVE := 100_000_000;   -- 1 Hz tick
-        G_SAMPLE     : POSITIVE := 1_000_000;     -- 100 Hz debouncer tick
-        G_MT         : STD_LOGIC_VECTOR(3 DOWNTO 0) := "0011";  -- MS yellow = 3 s
-        G_ST         : STD_LOGIC_VECTOR(3 DOWNTO 0) := "0010"   -- SS yellow = 2 s
+        G_ONE_SECOND : POSITIVE := 100_000_000;
+        G_SAMPLE     : POSITIVE := 1_000_000;
+        G_MT         : STD_LOGIC_VECTOR(3 DOWNTO 0) := "0011";
+        G_ST         : STD_LOGIC_VECTOR(3 DOWNTO 0) := "0010"
     );
     PORT (
         i_clock      : IN  STD_LOGIC;
         i_resetBar   : IN  STD_LOGIC;
-        i_msc_max    : IN  STD_LOGIC_VECTOR(3 DOWNTO 0);   -- main street green time
-        i_ssc_max    : IN  STD_LOGIC_VECTOR(3 DOWNTO 0);   -- side street green time
-        i_sscs       : IN  STD_LOGIC;                      -- car sensor (raw button)
+        i_msc_max    : IN  STD_LOGIC_VECTOR(3 DOWNTO 0);
+        i_ssc_max    : IN  STD_LOGIC_VECTOR(3 DOWNTO 0);
+        i_sscs       : IN  STD_LOGIC;
         o_MSTL       : OUT STD_LOGIC_VECTOR(2 DOWNTO 0);
         o_SSTL       : OUT STD_LOGIC_VECTOR(2 DOWNTO 0);
         o_state_info : OUT STD_LOGIC_VECTOR(1 DOWNTO 0);
@@ -106,6 +89,7 @@ ARCHITECTURE structural OF trafficLight IS
     SIGNAL int_bcd1, int_bcd2 : STD_LOGIC_VECTOR(3 DOWNTO 0);
 
 BEGIN
+    -- 1 Hz and 100 Hz enables
     div1Hz : clk_div GENERIC MAP (G_COUNT => G_ONE_SECOND)
                      PORT MAP (i_clock, i_resetBar, int_tick1Hz);
     div100Hz : clk_div GENERIC MAP (G_COUNT => G_SAMPLE)
@@ -113,8 +97,10 @@ BEGIN
 
     int_runTick <= int_tick1Hz;
 
+    -- debounced car sensor
     carSensor : debouncer PORT MAP (i_clock, i_resetBar, int_tick100Hz, i_sscs, int_sscs);
 
+    -- state machine
     controller : fsmController
         PORT MAP (i_clock     => i_clock,
                   i_resetBar  => i_resetBar,
@@ -128,10 +114,11 @@ BEGIN
                   o_y1 => int_y1, o_y0 => int_y0,
                   o_s0 => int_s0, o_s1 => int_s1, o_s2 => int_s2, o_s3 => int_s3);
 
-    -- state of the light for the UART FSM (Gray code of the FSM -> binary)
+    -- Gray code to binary for the UART FSM
     o_state_info(1) <= int_s2 OR int_s3;
     o_state_info(0) <= int_s1 OR int_s3;
 
+    -- each counter runs in its own state and clears otherwise
     int_msEn  <= int_runTick AND int_s0 AND (NOT int_greenDone);
     int_msClr <= NOT int_s0;
     int_ssEn  <= int_runTick AND int_s2 AND (NOT int_greenDone);
@@ -146,13 +133,16 @@ BEGIN
     mtTimer   : counterN GENERIC MAP (4) PORT MAP (i_clock, i_resetBar, int_mtEn, int_mtClr, int_mtCount);
     stTimer   : counterN GENERIC MAP (4) PORT MAP (i_clock, i_resetBar, int_stEn, int_stClr, int_stCount);
 
+    -- shared green time comparator
     countMux : mux2to1N GENERIC MAP (4) PORT MAP (int_msCount, int_ssCount, int_y1, int_curCount);
     maxMux   : mux2to1N GENERIC MAP (4) PORT MAP (i_msc_max, i_ssc_max, int_y1, int_curMax);
     greenCmp : comparatorN GENERIC MAP (4) PORT MAP (int_curCount, int_curMax, int_greenDone);
 
+    -- yellow time comparators
     mtCmp : comparatorN GENERIC MAP (4) PORT MAP (int_mtCount, G_MT, int_mtDone);
     stCmp : comparatorN GENERIC MAP (4) PORT MAP (int_stCount, G_ST, int_stDone);
 
+    -- display
     bcdConv : binToBCD PORT MAP (int_curCount, int_bcd1, int_bcd2);
     display : displayController PORT MAP (i_clock, i_resetBar, int_bcd1, int_bcd2, o_seg, o_an);
 

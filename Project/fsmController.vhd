@@ -1,11 +1,5 @@
---------------------------------------------------------------------------------
--- fsmController : traffic light Moore FSM (from the pre-lab)
---
--- State assignment (Gray):  S0 = 00  MS green,  SS red
---                           S1 = 01  MS yellow, SS red
---                           S2 = 11  MS red,    SS green
---                           S3 = 10  MS red,    SS yellow
---------------------------------------------------------------------------------
+-- fsmController : traffic light FSM, Gray code: S0=00 MS green, S1=01 MS yellow, S2=11 SS green, S3=10 SS yellow
+
 LIBRARY ieee;
 USE ieee.std_logic_1164.ALL;
 
@@ -37,17 +31,21 @@ ARCHITECTURE structural OF fsmController IS
 
     SIGNAL int_Y1, int_Y0   : STD_LOGIC;
 BEGIN
+    -- transition conditions
     T0 <= i_sscs AND i_greenDone;
     T1 <= i_mtDone;
     T2 <= i_greenDone;
     T3 <= i_stDone;
 
+    -- next state
     int_Y1 <= (y1b AND y0 AND T1) OR (y1 AND y0) OR (y1 AND y0b AND (NOT T3));
     int_Y0 <= (y1b AND y0b AND T0) OR (y1b AND y0) OR (y1 AND y0 AND (NOT T2));
 
+    -- state register
     stateFF1 : enARdFF_2 PORT MAP (i_resetBar, int_Y1, i_enable, i_clock, y1, y1b);
     stateFF0 : enARdFF_2 PORT MAP (i_resetBar, int_Y0, i_enable, i_clock, y0, y0b);
 
+    -- lights: bit 2 red, bit 1 yellow, bit 0 green
     o_MSTL(2) <= y1;
     o_MSTL(1) <= y1b AND y0;
     o_MSTL(0) <= y1b AND y0b;
@@ -56,6 +54,7 @@ BEGIN
     o_SSTL(1) <= y1 AND y0b;
     o_SSTL(0) <= y1 AND y0;
 
+    -- one-hot state
     o_s0 <= y1b AND y0b;
     o_s1 <= y1b AND y0;
     o_s2 <= y1  AND y0;

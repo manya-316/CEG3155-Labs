@@ -1,39 +1,24 @@
---------------------------------------------------------------------------------
--- top_level : debuggable traffic light controller (figure 9 of the project)
--- Ports are the ones of table 4. Blocks:
---   trafficLight : Lab 3 controller, gives the light state (state_info)
---   uart_fsm     : the "microcontroller", sends a debug message at every state
---                  change and reads the received bytes (polling)
---   uart         : registers, transmitter, receiver, baud rate generator
---
--- uart_fsm and uart are joined by the bus signals select, address, R/W and the
--- two data buses (uart_fsm writes on bus_wr, uart answers on bus_rd). IRQ is
--- not used: the FSM polls.
---
--- Everything runs on GClock (100 MHz). GReset is the active-low CPU RESETN of
--- the board, and every block takes an active-low reset, so it is used as it is.
---
--- The generics are only there to shorten the times in simulation.
---------------------------------------------------------------------------------
+-- top_level : trafficLight + uart_fsm + uart
+
 LIBRARY ieee;
 USE ieee.std_logic_1164.ALL;
 
 ENTITY top_level IS
     GENERIC (
-        G_ONE_SECOND : POSITIVE := 100_000_000;   -- 1 Hz tick
-        G_SAMPLE     : POSITIVE := 1_000_000      -- 100 Hz debouncer tick
+        G_ONE_SECOND : POSITIVE := 100_000_000;
+        G_SAMPLE     : POSITIVE := 1_000_000
     );
     PORT (
         GClock : IN  STD_LOGIC;
         GReset : IN  STD_LOGIC;
         SSCS   : IN  STD_LOGIC;
-        SW1    : IN  STD_LOGIC_VECTOR(3 DOWNTO 0);   -- main street green time
-        SW2    : IN  STD_LOGIC_VECTOR(3 DOWNTO 0);   -- side street green time
+        SW1    : IN  STD_LOGIC_VECTOR(3 DOWNTO 0);
+        SW2    : IN  STD_LOGIC_VECTOR(3 DOWNTO 0);
         RxD    : IN  STD_LOGIC;
         TxD    : OUT STD_LOGIC;
         MSTL   : OUT STD_LOGIC_VECTOR(2 DOWNTO 0);
         SSTL   : OUT STD_LOGIC_VECTOR(2 DOWNTO 0);
-        SEG    : OUT STD_LOGIC_VECTOR(6 DOWNTO 0);   -- bonus: seven-segment display
+        SEG    : OUT STD_LOGIC_VECTOR(6 DOWNTO 0);
         AN     : OUT STD_LOGIC_VECTOR(7 DOWNTO 0)
     );
 END top_level;
@@ -93,8 +78,9 @@ ARCHITECTURE structural OF top_level IS
     SIGNAL state_info       : STD_LOGIC_VECTOR(1 DOWNTO 0);
     SIGNAL bus_select, bus_rw : STD_LOGIC;
     SIGNAL bus_addr         : STD_LOGIC_VECTOR(1 DOWNTO 0);
-    SIGNAL bus_wr, bus_rd   : STD_LOGIC_VECTOR(7 DOWNTO 0);   -- data bus: FSM -> UART, UART -> FSM
+    SIGNAL bus_wr, bus_rd   : STD_LOGIC_VECTOR(7 DOWNTO 0);
 BEGIN
+    -- traffic light, gives state_info
     light : trafficLight
         GENERIC MAP (
             G_ONE_SECOND => G_ONE_SECOND,
@@ -113,6 +99,7 @@ BEGIN
             o_an         => AN
         );
 
+    -- polling controller
     u_uart_fsm : uart_fsm
         PORT MAP (
             i_clock      => GClock,
@@ -129,6 +116,7 @@ BEGIN
             o_y0         => OPEN
         );
 
+    -- uart on the shared bus
     u_uart : uart
         PORT MAP (
             i_clock    => GClock,

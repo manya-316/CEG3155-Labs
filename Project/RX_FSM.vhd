@@ -1,3 +1,5 @@
+-- RX_FSM : UART receiver controller, samples RX mid-bit with the x8 enable
+
 LIBRARY ieee;
 USE ieee.std_logic_1164.ALL;
 
@@ -37,10 +39,10 @@ architecture struct of RX_FSM is
         );
     END COMPONENT;
 
-    SIGNAL y2, y1, y0, y2b, y1b, y0b     : STD_LOGIC;   -- present state and its complement
-    SIGNAL B, bit9, clk2, clk6 : STD_LOGIC;   -- FSM inputs: BClkx8 tick, bit_ctr >= 9, clk_ctr >= 2, clk_ctr >= 6
-    SIGNAL shift_rsr, load_rdr, set_rdrf, inc_bit_ctr, rst_bit_ctr, inc_clk_ctr, rst_clk_ctr, set_fe : STD_LOGIC; -- FSM Outputs
-    SIGNAL int_Y2, int_Y1, int_Y0        : STD_LOGIC;   -- next state
+    SIGNAL y2, y1, y0, y2b, y1b, y0b     : STD_LOGIC;
+    SIGNAL B, bit9, clk2, clk6 : STD_LOGIC;
+    SIGNAL shift_rsr, load_rdr, set_rdrf, inc_bit_ctr, rst_bit_ctr, inc_clk_ctr, rst_clk_ctr, set_fe : STD_LOGIC;
+    SIGNAL int_Y2, int_Y1, int_Y0        : STD_LOGIC;
 
     SIGNAL clk_ctr, bit_ctr : STD_LOGIC_VECTOR(3 downto 0);
     SIGNAL clk_ctr_set, bit_ctr_set, clk_ctr_en, bit_ctr_en : STD_LOGIC;
@@ -48,10 +50,12 @@ begin
 
     B <= i_bclkx8_en;
     
+    -- next state
     int_Y2 <= (y2 and (not B)) or (y1 and y0b) or (y2b and y1 and B) or (y1 and B and bit9) or (y1 and B and (not clk2)) or (y1 and B and (not clk6));
     int_Y1 <= (y1 and (not B)) or (y1 and y0) or (y0 and B and clk2);
     int_Y0 <= (y0 and (not B)) or (y2b and (not RX) and B) or (y2b and y0) or (y0 and (not bit9)) or (y0 and (not clk6));
 
+    -- outputs and counter controls
     shift_rsr <= y2b and y1;
     load_rdr <= y2 and y1b;
     set_rdrf <= y2 and y1b;
@@ -61,11 +65,13 @@ begin
     rst_clk_ctr <= y0b or (y2b and y1);
     set_fe <= y2 and y1 and y0b and (not RX);
 
+    -- counters change only on the x8 enable
     clk_ctr_set <= rst_clk_ctr and B;
     bit_ctr_set <= rst_bit_ctr and B;
     clk_ctr_en       <= inc_clk_ctr and B;
     bit_ctr_en       <= inc_bit_ctr and B;
 
+    -- outputs follow the x8 enable
     o_shift_rsr <= B and shift_rsr;
     o_load_rdr <= B and load_rdr;
     o_set_rdrf <= B and set_rdrf;
@@ -74,6 +80,7 @@ begin
     o_y1 <= y1;
     o_y0 <= y0;
 
+    -- state register
     stateFF2 : enARdFF_2
         PORT MAP (
             i_resetBar => i_resetBar,
@@ -104,6 +111,7 @@ begin
             o_qBar     => y0b
         );
 
+    -- x8 clock counter and bit counter
     u_clk_ctr : counter4bit 
         port map(
             i_clock    => i_clock,
@@ -122,6 +130,7 @@ begin
             o_count    => bit_ctr
         );
     
+    -- clk_ctr >= 2, clk_ctr >= 6, bit_ctr >= 9
     u_clk_comp2 : comparatorN_gte
         GENERIC MAP (N => 4)
         PORT MAP (

@@ -1,9 +1,5 @@
---------------------------------------------------------------------------------
 -- regN_tb
--- Checks that the register is 0 after reset, takes a new value only when
--- i_load = '1', keeps its value when i_load = '0', and clears again on reset.
--- The run ends by itself and prints PASSED or FAILED in the console.
---------------------------------------------------------------------------------
+
 LIBRARY ieee;
 USE ieee.std_logic_1164.ALL;
 
@@ -31,6 +27,7 @@ ARCHITECTURE testbench OF regN_tb IS
     SIGNAL sim_done : BOOLEAN := FALSE;
 BEGIN
 
+    -- device under test
     dut : regN
         GENERIC MAP (N => 8)
         PORT MAP (
@@ -41,6 +38,7 @@ BEGIN
             o_q        => q
         );
 
+    -- 100 MHz clock
     clock_gen : PROCESS
     BEGIN
         WHILE NOT sim_done LOOP
@@ -52,6 +50,7 @@ BEGIN
         WAIT;
     END PROCESS clock_gen;
 
+    -- stimulus and checks
     stimulus : PROCESS
         VARIABLE errors : INTEGER := 0;
 
@@ -63,33 +62,28 @@ BEGIN
             END IF;
         END PROCEDURE check;
     BEGIN
-        -- reset
         resetBar <= '0';
         WAIT FOR 3 * CLK_PERIOD;
         WAIT UNTIL falling_edge(clk);
         check(x"00", "after reset");
         resetBar <= '1';
 
-        -- load A5
         d    <= x"A5";
         load <= '1';
         WAIT UNTIL falling_edge(clk);
         check(x"A5", "after loading A5");
 
-        -- hold: the input changes but i_load is low
         load <= '0';
         d    <= x"3C";
         WAIT UNTIL falling_edge(clk);
         WAIT UNTIL falling_edge(clk);
         check(x"A5", "while holding (i_load = 0)");
 
-        -- load 3C
         load <= '1';
         WAIT UNTIL falling_edge(clk);
         check(x"3C", "after loading 3C");
         load <= '0';
 
-        -- reset clears it again
         resetBar <= '0';
         WAIT FOR CLK_PERIOD;
         check(x"00", "after the second reset");

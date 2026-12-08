@@ -1,10 +1,5 @@
---------------------------------------------------------------------------------
 -- baudRateGen_tb
--- For each of the 8 values of SEL it measures how many 100 MHz clocks there
--- are between two o_bclkx8_en pulses and checks that it is 2 x divisor
--- (table 2 of the project). Then, back at SEL = "000" (38400 baud), it checks
--- that o_bclk_en comes once every 8 of those pulses, which is once per bit.
---------------------------------------------------------------------------------
+
 LIBRARY ieee;
 USE ieee.std_logic_1164.ALL;
 USE ieee.numeric_std.ALL;
@@ -24,7 +19,7 @@ ARCHITECTURE testbench OF baudRateGen_tb IS
         );
     END COMPONENT;
 
-    CONSTANT CLK_PERIOD : TIME := 10 ns;                     -- 100 MHz
+    CONSTANT CLK_PERIOD : TIME := 10 ns;
 
     TYPE int_array IS ARRAY (0 TO 7) OF INTEGER;
     CONSTANT DIVISOR : int_array := (163, 325, 651, 1302, 2604, 5208, 10417, 20833);
@@ -38,6 +33,7 @@ ARCHITECTURE testbench OF baudRateGen_tb IS
     SIGNAL sim_done  : BOOLEAN := FALSE;
 BEGIN
 
+    -- device under test
     dut : baudRateGen
         PORT MAP (
             i_clock     => clk,
@@ -48,7 +44,7 @@ BEGIN
             o_bclk_en   => bclk_en
         );
 
-    -- 100 MHz clock, stops when the test is finished
+    -- 100 MHz clock
     clock_gen : PROCESS
     BEGIN
         WHILE NOT sim_done LOOP
@@ -60,13 +56,13 @@ BEGIN
         WAIT;
     END PROCESS clock_gen;
 
+    -- stimulus and checks
     stimulus : PROCESS
         VARIABLE errors   : INTEGER := 0;
         VARIABLE t_start  : TIME;
         VARIABLE clocks   : INTEGER;
         VARIABLE x8_count : INTEGER;
 
-        -- wait for the next clock edge where the x8 pulse is high
         PROCEDURE wait_x8 IS
         BEGIN
             LOOP
@@ -80,12 +76,11 @@ BEGIN
         WAIT UNTIL falling_edge(clk);
         resetBar <= '1';
 
-        -- 1) period of the x8 pulse for every SEL value
         FOR s IN 0 TO 7 LOOP
             WAIT UNTIL falling_edge(clk);
             sel <= STD_LOGIC_VECTOR(to_unsigned(s, 3));
 
-            wait_x8;                                 -- let the new divisor settle
+            wait_x8;
             wait_x8;
             t_start := NOW;
             wait_x8;
@@ -94,7 +89,7 @@ BEGIN
             IF clocks = 2 * DIVISOR(s) THEN
                 REPORT "SEL = " & INTEGER'IMAGE(s) & " OK: BClkx8 period = "
                        & INTEGER'IMAGE(clocks) & " clocks, baud = "
-                       & INTEGER'IMAGE((100000000 + 4 * clocks) / (8 * clocks));   -- rounded
+                       & INTEGER'IMAGE((100000000 + 4 * clocks) / (8 * clocks));
             ELSE
                 errors := errors + 1;
                 REPORT "SEL = " & INTEGER'IMAGE(s) & ": BClkx8 period is "
@@ -104,19 +99,18 @@ BEGIN
             END IF;
         END LOOP;
 
-        -- 2) back to 38400 baud: the 1x pulse must come once every 8 x8 pulses
         WAIT UNTIL falling_edge(clk);
         sel <= "000";
-        wait_x8;                                     -- let the new divisor settle
+        wait_x8;
         wait_x8;
 
-        LOOP                                         -- find a 1x pulse
+        LOOP
             WAIT UNTIL rising_edge(clk);
             EXIT WHEN bclk_en = '1';
         END LOOP;
         t_start  := NOW;
         x8_count := 0;
-        LOOP                                         -- count x8 pulses until the next 1x pulse
+        LOOP
             WAIT UNTIL rising_edge(clk);
             IF bclkx8_en = '1' THEN
                 x8_count := x8_count + 1;

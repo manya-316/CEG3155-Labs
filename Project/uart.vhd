@@ -1,43 +1,7 @@
---------------------------------------------------------------------------------
--- uart
--- The UART of figure 3: registers, transmitter, receiver, baud rate generator,
--- address decoder and interrupt generator. This is what the UART FSM talks to.
---
--- Built from:
---   addrDecoder  : table 3, turns select / ADDR / R/W into bus strobes
---   transmitter  : TDR, TSR, TX_FSM and the TDRE flag
---   receiver     : RSR, RDR, RX_FSM and the RDRF, OE and FE flags
---   baudRateGen  : BClkx8 and BClk enables, rate chosen by SEL[2:0] of SCCR
---   SCCR         : regN
---
--- Bus side (the data bus is split in two so no tri-state is needed):
---   i_select       : UARTSelect, nothing happens when it is '0'
---   i_addr, i_rw   : address and R/W (1 = read, 0 = write)
---   i_data_in      : byte written by the CPU
---   o_data_out     : byte read by the CPU. It is 0x00 when no read is in
---                    progress (this stands for the 'Z' of the data bus)
---   o_irq          : interrupt request (RIE and (RDRF or OE)) or (TIE and TDRE)
---
--- Serial side:
---   RxD, TxD
---
---   ADDR  R/W  Action
---   00    1    o_data_out <- RDR (clears RDRF, OE and FE)
---   00    0    TDR <- i_data_in  (clears TDRE)
---   01    1    o_data_out <- SCSR  = TDRE RDRF 0 0 0 0 OE FE
---   01    0    nothing
---   1d    1    o_data_out <- SCCR  = TIE RIE 0 0 0 SEL2 SEL1 SEL0
---   1d    0    SCCR <- i_data_in
---
--- The read is combinational: o_data_out answers the address in the same clock
--- cycle, which is what uart_fsm expects. Writes and flag changes happen on the
--- clock edge at the end of the cycle. Everything runs on the single 100 MHz
--- clock, the baud rate generator only gives one-clock-wide enables.
---
--- RxD comes from outside and is not synchronous with the clock. It goes
--- straight to the receiver, as in figure 3: the receiver samples it 8 times
--- per bit and reads each bit near its middle (section 5.3 of the project).
---------------------------------------------------------------------------------
+-- uart : registers, transmitter, receiver, baud rate generator, address decoder
+-- Address map: 00 RDR/TDR, 01 SCSR (read), 1d SCCR
+-- SCSR = TDRE RDRF 0 0 0 0 OE FE, SCCR = TIE RIE 0 0 0 SEL[2:0]
+
 LIBRARY ieee;
 USE ieee.std_logic_1164.ALL;
 
@@ -118,23 +82,17 @@ ARCHITECTURE struct OF uart IS
         );
     END COMPONENT;
 
-    -- address decoder strobes
     SIGNAL readRDR, loadTDR, readSCSR, readSCCR, loadSCCR : STD_LOGIC;
 
-    -- registers and flags
     SIGNAL rdr, sccr, scsr           : STD_LOGIC_VECTOR(7 DOWNTO 0);
     SIGNAL tdre, rdrf, oe, fe        : STD_LOGIC;
     SIGNAL tie, rie                  : STD_LOGIC;
 
-    -- read mux
-    SIGNAL rdrV, scsrV, sccrV        : STD_LOGIC_VECTOR(7 DOWNTO 0);   -- strobes repeated on 8 bits
+    SIGNAL rdrV, scsrV, sccrV        : STD_LOGIC_VECTOR(7 DOWNTO 0);
 
-    -- baud rate enables
     SIGNAL bclkx8_en, bclk_en        : STD_LOGIC;
 BEGIN
-    ----------------------------------------------------------------------------
-    -- Address decoder
-    ----------------------------------------------------------------------------
+    -- address decoder
     u_dec : addrDecoder
         PORT MAP (
             i_select   => i_select,
@@ -147,10 +105,7 @@ BEGIN
             o_loadSCCR => loadSCCR
         );
 
-    ----------------------------------------------------------------------------
-    -- Read side: the data bus gets the register that the decoder picked, or
-    -- 0x00 when none is read
-    ----------------------------------------------------------------------------
+    -- read mux, 0x00 when nothing is read
     scsr <= tdre & rdrf & "0000" & oe & fe;
 
     rdrV  <= (OTHERS => readRDR);
@@ -159,9 +114,7 @@ BEGIN
 
     o_data_out <= (rdr AND rdrV) OR (scsr AND scsrV) OR (sccr AND sccrV);
 
-    ----------------------------------------------------------------------------
     -- SCCR and baud rate generator
-    ----------------------------------------------------------------------------
     u_sccr : regN
         GENERIC MAP (N => 8)
         PORT MAP (
@@ -185,9 +138,7 @@ BEGIN
             o_bclk_en   => bclk_en
         );
 
-    ----------------------------------------------------------------------------
-    -- Transmitter
-    ----------------------------------------------------------------------------
+    -- transmitter
     u_tx : transmitter
         PORT MAP (
             i_clock    => i_clock,
@@ -199,9 +150,7 @@ BEGIN
             o_txd      => TxD
         );
 
-    ----------------------------------------------------------------------------
-    -- Receiver (RxD connected directly)
-    ----------------------------------------------------------------------------
+    -- receiver
     u_rx : receiver
         PORT MAP (
             i_clock     => i_clock,
@@ -215,9 +164,7 @@ BEGIN
             o_fe        => fe
         );
 
-    ----------------------------------------------------------------------------
-    -- Interrupt generator
-    ----------------------------------------------------------------------------
+    -- interrupt request
     o_irq <= (rie AND (rdrf OR oe)) OR (tie AND tdre);
 
 END struct;

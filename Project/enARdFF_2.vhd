@@ -1,10 +1,5 @@
---------------------------------------------------------------------------------
 -- enARdFF_2 : D flip-flop with enable and asynchronous active-low reset
--- Basic building block of the whole design: the FSM state bits, the counters
--- and the registers are all made of this flip-flop.
--- Every flip-flop runs on the 100 MHz clock. Slower timing (like the baud
--- rate) is done with the enable input instead of a second clock.
---------------------------------------------------------------------------------
+
 LIBRARY ieee;
 USE ieee.std_logic_1164.ALL;
 

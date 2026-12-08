@@ -1,17 +1,5 @@
---------------------------------------------------------------------------------
--- counter4bit : 4-bit synchronous up counter with set (clear) and enable
---
--- Structural: four enARdFF_2 flip-flops and a half-adder incrementer chain.
---
---   i_set    = '1' : counter goes back to its initial value 0000 (synchronous)
---   i_enable = '1' : counter goes up by one
---   otherwise      : counter holds its value
---   i_set has priority over i_enable.
---
--- Reused from Lab 4. In the UART, TX_FSM uses one to count the data bits it
--- has sent. RX_FSM uses two: one counts the x8 ticks between samples and the
--- other counts the bits received.
---------------------------------------------------------------------------------
+-- counter4bit : 4-bit counter, set has priority over enable
+
 LIBRARY ieee;
 USE ieee.std_logic_1164.ALL;
 
@@ -37,6 +25,7 @@ ARCHITECTURE structural OF counter4bit IS
     SIGNAL int_d     : STD_LOGIC_VECTOR(3 DOWNTO 0);
     SIGNAL int_load  : STD_LOGIC;
 BEGIN
+    -- incrementer
     int_carry(0) <= '1';
 
     int_load <= i_enable OR i_set;
@@ -46,6 +35,7 @@ BEGIN
         int_sum(i)     <= int_q(i) XOR int_carry(i);
         int_carry(i+1) <= int_q(i) AND int_carry(i);
 
+        -- set loads zero
         int_d(i) <= int_sum(i) AND (NOT i_set);
 
         bitFF : enARdFF_2

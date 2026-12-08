@@ -1,19 +1,5 @@
---------------------------------------------------------------------------------
--- receiver : UART receiver (RSR + RDR + receiver control)
---
--- Puts together the three parts of the receiver from figure 3:
---   RSR    : shiftRegister (from Lab 4), the bits from RxD are shifted in here
---   RDR    : regN, holds the last byte that was received
---   RX_FSM : the controller, finds the start bit and samples the middle of
---            every bit using the x8 pulse
--- It also holds the three receiver flags that go into SCSR.
---
--- RxD goes straight into RX_FSM and RSR, as in figure 3. It is not
--- synchronized with our clock, which is why it is sampled 8 times per bit
--- and read in the middle of each bit (section 5.3 of the project). The
--- two-flip-flop synchronizer that protects against metastability is in front
--- of this module, in uart.vhd.
---------------------------------------------------------------------------------
+-- receiver : UART receiver: RSR, RDR, RX_FSM and the RDRF, OE and FE flags
+
 LIBRARY ieee;
 USE ieee.std_logic_1164.ALL;
 
@@ -21,9 +7,9 @@ ENTITY receiver IS
     PORT (
         i_clock     : IN  STD_LOGIC;
         i_resetBar  : IN  STD_LOGIC;
-        i_bclkx8_en : IN  STD_LOGIC; -- 8 pulses per bit, from baudRateGen
+        i_bclkx8_en : IN  STD_LOGIC;
         i_rxd       : IN  STD_LOGIC;
-        i_readRDR   : IN  STD_LOGIC;   -- CPU reads RDR
+        i_readRDR   : IN  STD_LOGIC;
         o_data      : OUT STD_LOGIC_VECTOR(7 DOWNTO 0);
         o_rdrf      : OUT STD_LOGIC;
         o_oe        : OUT STD_LOGIC;
@@ -76,7 +62,7 @@ ARCHITECTURE structural OF receiver IS
     SIGNAL int_rdrfEnable, int_oeEnable, int_feEnable : STD_LOGIC;
 BEGIN
 
-    -- Receiver control
+    -- receiver control
     u_fsm : RX_FSM
         PORT MAP (
             i_clock     => i_clock,
@@ -92,7 +78,7 @@ BEGIN
             o_set_fe    => int_set_fe
         );
 
-    -- RSR: RxD enters at the MSB. The start bit and the 8 data bits are shifted in (9 shifts), so the start bit falls off the end and the register holds the data byte.
+    -- RSR, start bit and 8 data bits are shifted in
     u_rsr : shiftRegister
         GENERIC MAP (N => 8)
         PORT MAP (
@@ -103,7 +89,7 @@ BEGIN
             o_q        => int_rsr
         );
 
-    -- RDR: takes the byte from RSR when the frame is complete
+    -- RDR
     u_rdr : regN
         GENERIC MAP (N => 8)
         PORT MAP (
@@ -114,7 +100,7 @@ BEGIN
             o_q        => o_data
         );
 
-    -- RDRF
+    -- RDRF: set by the FSM, cleared by a read of RDR
     int_rdrfEnable <= int_set_rdrf OR i_readRDR;
 
     rdrfFF : enARdFF_2
@@ -127,7 +113,7 @@ BEGIN
             o_qBar     => OPEN
         );
 
-    -- OE: a new byte arrives, the old one is still there and is not being read on this very clock
+    -- OE: new byte while RDRF is still set
     int_set_oe   <= int_set_rdrf AND int_rdrf AND (NOT i_readRDR);
     int_oeEnable <= int_set_oe OR i_readRDR;
 
@@ -141,7 +127,7 @@ BEGIN
             o_qBar     => OPEN
         );
 
-    -- FE
+    -- FE: set by the FSM, cleared by a read of RDR
     int_feEnable <= int_set_fe OR i_readRDR;
 
     feFF : enARdFF_2

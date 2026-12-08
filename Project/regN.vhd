@@ -1,12 +1,5 @@
---------------------------------------------------------------------------------
 -- regN : N-bit register with load
---
--- Structural: N enARdFF_2 flip-flops sharing the clock and reset.
--- On a rising clock edge with i_load = '1' the register takes the value on
--- i_d. Otherwise it keeps its value. Reset clears it to all zeros.
---
--- Used in the UART for TDR, RDR and SCCR (N = 8).
---------------------------------------------------------------------------------
+
 LIBRARY ieee;
 USE ieee.std_logic_1164.ALL;
 
