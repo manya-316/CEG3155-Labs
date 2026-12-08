@@ -36,7 +36,7 @@
 --
 -- Inputs:
 --   i_state_info : traffic light state, 2 bits
---                    00 = Mg Sr, 01 = My Sr, 10 = Mr Sg, 11 = Mr Sy
+--                    00 = Mg_Sr, 01 = My_Sr, 10 = Mr_Sg, 11 = Mr_Sy
 --   i_data_in    : data bus coming from the UART. The UART must answer the
 --                  address of the current state in the SAME clock cycle (read
 --                  mux, no wait states). Bit 7 is TDRE and bit 6 is RDRF
@@ -106,10 +106,10 @@ ARCHITECTURE struct OF uart_fsm IS
         );
     END COMPONENT;
 
-    SIGNAL y2, y1, y0, y2b, y1b, y0b : STD_LOGIC;   -- present state and its complement
-    SIGNAL int_Y2, int_Y1, int_Y0    : STD_LOGIC;   -- next state
-    SIGNAL stA, stB, stC, stD, stE   : STD_LOGIC;   -- one line per state
-    SIGNAL td, rd, chg, last         : STD_LOGIC;   -- FSM inputs: TDRE, RDRF, light state changed, 6th byte
+    SIGNAL y2, y1, y0, y2b, y1b, y0b  : STD_LOGIC;   -- present state and its complement
+    SIGNAL int_Y2, int_Y1, int_Y0     : STD_LOGIC;   -- next state
+    SIGNAL st_A, st_B, st_C, st_D, st_E : STD_LOGIC; -- one line per state
+    SIGNAL td, rd, chg, last          : STD_LOGIC;   -- FSM inputs: TDRE, RDRF, light state changed, 6th byte
 
     -- message in progress
     SIGNAL msg_sel                   : STD_LOGIC_VECTOR(1 DOWNTO 0);   -- light state of the message being sent
@@ -125,16 +125,16 @@ ARCHITECTURE struct OF uart_fsm IS
     SIGNAL k0v, k1v, k2v, k3v, k4v, k5v : STD_LOGIC_VECTOR(7 DOWNTO 0);
     SIGNAL ch1, ch4                  : STD_LOGIC_VECTOR(7 DOWNTO 0);   -- bytes that depend on the light state
     SIGNAL rom_byte, send_byte       : STD_LOGIC_VECTOR(7 DOWNTO 0);
-    SIGNAL stDv                      : STD_LOGIC_VECTOR(7 DOWNTO 0);   -- stD repeated on 8 bits
+    SIGNAL st_Dv                     : STD_LOGIC_VECTOR(7 DOWNTO 0);   -- st_D repeated on 8 bits
 
     -- invert flag
     SIGNAL inv, invBar               : STD_LOGIC;
     SIGNAL is_letter, swap_case      : STD_LOGIC;
 
-    -- ASCII of the debug messages "Mg Sr", "My Sr", "Mr Sg", "Mr Sy" + CR
+    -- ASCII of the debug messages "Mg_Sr", "My_Sr", "Mr_Sg", "Mr_Sy" + CR
     CONSTANT CH_M  : STD_LOGIC_VECTOR(7 DOWNTO 0) := x"4D";   -- 'M'
     CONSTANT CH_S  : STD_LOGIC_VECTOR(7 DOWNTO 0) := x"53";   -- 'S'
-    CONSTANT CH_SP : STD_LOGIC_VECTOR(7 DOWNTO 0) := x"20";   -- ' '
+    CONSTANT CH_US : STD_LOGIC_VECTOR(7 DOWNTO 0) := x"5F";   -- '_'
     CONSTANT CH_CR : STD_LOGIC_VECTOR(7 DOWNTO 0) := x"0D";   -- carriage return
     CONSTANT CH_g  : STD_LOGIC_VECTOR(7 DOWNTO 0) := x"67";   -- 'g'
     CONSTANT CH_y  : STD_LOGIC_VECTOR(7 DOWNTO 0) := x"79";   -- 'y'
@@ -146,25 +146,25 @@ BEGIN
     ----------------------------------------------------------------------------
     -- State decoding
     ----------------------------------------------------------------------------
-    stA <= y2b AND y1b AND y0b;
-    stB <= y2b AND y1b AND y0;
-    stC <= y2b AND y1  AND y0b;
-    stD <= y2b AND y1  AND y0;
-    stE <= y2  AND y1b AND y0b;
+    st_A <= y2b AND y1b AND y0b;
+    st_B <= y2b AND y1b AND y0;
+    st_C <= y2b AND y1  AND y0b;
+    st_D <= y2b AND y1  AND y0;
+    st_E <= y2  AND y1b AND y0b;
 
     ----------------------------------------------------------------------------
     -- Next-state equations (td = TDRE, rd = RDRF, chg = light state changed,
     -- last = byte 6 is being written)
     ----------------------------------------------------------------------------
-    int_Y2 <= stB AND rd;                                          -- B -> E
-    int_Y1 <= (stB AND (NOT rd) AND chg)                           -- B -> C
-              OR (stC)                                             -- C -> C, D
-              OR (stD AND (NOT last));                             -- D -> C
-    int_Y0 <= stA                                                  -- A -> B
-              OR (stB AND (NOT rd) AND (NOT chg))                  -- B -> B
-              OR (stC AND td)                                      -- C -> D
-              OR (stD AND last)                                    -- D -> B
-              OR stE;                                              -- E -> B
+    int_Y2 <= st_B AND rd;                                         -- B -> E
+    int_Y1 <= (st_B AND (NOT rd) AND chg)                          -- B -> C
+              OR (st_C)                                            -- C -> C, D
+              OR (st_D AND (NOT last));                            -- D -> C
+    int_Y0 <= st_A                                                 -- A -> B
+              OR (st_B AND (NOT rd) AND (NOT chg))                 -- B -> B
+              OR (st_C AND td)                                     -- C -> D
+              OR (st_D AND last)                                   -- D -> B
+              OR st_E;                                             -- E -> B
 
     ----------------------------------------------------------------------------
     -- Output equations (Moore): bus cycle of each state
@@ -176,14 +176,14 @@ BEGIN
     --   E read       1      00    1
     ----------------------------------------------------------------------------
     o_select    <= NOT (y2 AND (y1 OR y0));                        -- 0 only in the unused codes
-    o_addr(1)   <= stA;
+    o_addr(1)   <= st_A;
     o_addr(0)   <= NOT (y2 OR (y1 AND y0));                        -- 0 in D and E
     o_rw        <= y2 OR (y1 XOR y0);                              -- 1 in B, C and E
 
     -- TDR gets the message byte in D. In A the same output is 0x00, which is
     -- the value written to SCCR.
-    stDv        <= (OTHERS => stD);
-    o_data_out  <= send_byte AND stDv;
+    st_Dv       <= (OTHERS => st_D);
+    o_data_out  <= send_byte AND st_Dv;
 
     o_invert <= inv;
     o_y2 <= y2;
@@ -234,7 +234,7 @@ BEGIN
            OR (i_state_info(1) XOR msg_sel(1))
            OR (i_state_info(0) XOR msg_sel(0));
 
-    start_msg <= stB AND (NOT rd) AND chg;
+    start_msg <= st_B AND (NOT rd) AND chg;
 
     u_msg_sel : regN
         GENERIC MAP (N => 2)
@@ -261,14 +261,14 @@ BEGIN
     -- State D lasts one clock, so the counter goes up once per byte written.
     -- On the 6th byte (index 5) it is cleared instead, ready for the next message.
     ----------------------------------------------------------------------------
-    ctr_set <= stD AND last;
+    ctr_set <= st_D AND last;
 
     u_byte_ctr : counter4bit
         PORT MAP (
             i_clock    => i_clock,
             i_resetBar => i_resetBar,
             i_set      => ctr_set,
-            i_enable   => stD,
+            i_enable   => st_D,
             o_count    => byte_ctr
         );
 
@@ -283,10 +283,10 @@ BEGIN
     ----------------------------------------------------------------------------
     -- Message ROM: msg_sel (which message) and byte_ctr (which byte) -> ASCII
     --   byte   0    1        2    3    4        5
-    --   00     M    g        ' '  S    r        CR
-    --   01     M    y        ' '  S    r        CR
-    --   10     M    r        ' '  S    g        CR
-    --   11     M    r        ' '  S    y        CR
+    --   00     M    g        _    S    r        CR
+    --   01     M    y        _    S    r        CR
+    --   10     M    r        _    S    g        CR
+    --   11     M    r        _    S    y        CR
     ----------------------------------------------------------------------------
     s0 <= (NOT msg_sel(1)) AND (NOT msg_sel(0));
     s1 <= (NOT msg_sel(1)) AND msg_sel(0);
@@ -314,13 +314,13 @@ BEGIN
     ch1 <= (s0v AND CH_g) OR (s1v AND CH_y) OR (s2v AND CH_r) OR (s3v AND CH_r);   -- main street colour
     ch4 <= (s0v AND CH_r) OR (s1v AND CH_r) OR (s2v AND CH_g) OR (s3v AND CH_y);   -- side street colour
 
-    rom_byte <= (k0v AND CH_M) OR (k1v AND ch1) OR (k2v AND CH_SP)
+    rom_byte <= (k0v AND CH_M) OR (k1v AND ch1) OR (k2v AND CH_US)
                 OR (k3v AND CH_S) OR (k4v AND ch4) OR (k5v AND CH_CR);
 
     ----------------------------------------------------------------------------
     -- Invert flag: every byte read from RDR (state E) toggles it.
     -- When set, the letters of the message get the case swapped (bit 5 of the
-    -- ASCII code); the space and the carriage return are left alone.
+    -- ASCII code); the underscore and the carriage return are left alone.
     ----------------------------------------------------------------------------
     invBar <= NOT inv;
 
@@ -328,7 +328,7 @@ BEGIN
         PORT MAP (
             i_resetBar => i_resetBar,
             i_d        => invBar,
-            i_enable   => stE,
+            i_enable   => st_E,
             i_clock    => i_clock,
             o_q        => inv,
             o_qBar     => OPEN

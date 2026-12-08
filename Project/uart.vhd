@@ -34,9 +34,9 @@
 -- clock edge at the end of the cycle. Everything runs on the single 100 MHz
 -- clock, the baud rate generator only gives one-clock-wide enables.
 --
--- RxD comes from outside and is not synchronous with the clock, so it goes
--- through two flip-flops before the receiver sees it. They keep the line
--- inverted so that they reset to the idle level (high).
+-- RxD comes from outside and is not synchronous with the clock. It goes
+-- straight to the receiver, as in figure 3: the receiver samples it 8 times
+-- per bit and reads each bit near its middle (section 5.3 of the project).
 --------------------------------------------------------------------------------
 LIBRARY ieee;
 USE ieee.std_logic_1164.ALL;
@@ -57,11 +57,6 @@ ENTITY uart IS
 END uart;
 
 ARCHITECTURE struct OF uart IS
-    COMPONENT enARdFF_2
-        PORT (i_resetBar, i_d, i_enable, i_clock : IN STD_LOGIC;
-              o_q, o_qBar : OUT STD_LOGIC);
-    END COMPONENT;
-
     COMPONENT regN
         GENERIC (N : INTEGER := 8);
         PORT (
@@ -134,9 +129,8 @@ ARCHITECTURE struct OF uart IS
     -- read mux
     SIGNAL rdrV, scsrV, sccrV        : STD_LOGIC_VECTOR(7 DOWNTO 0);   -- strobes repeated on 8 bits
 
-    -- timing and RxD synchroniser
+    -- baud rate enables
     SIGNAL bclkx8_en, bclk_en        : STD_LOGIC;
-    SIGNAL rx_in, rx_meta, rx_s      : STD_LOGIC;
 BEGIN
     ----------------------------------------------------------------------------
     -- Address decoder
@@ -206,39 +200,14 @@ BEGIN
         );
 
     ----------------------------------------------------------------------------
-    -- RxD synchroniser (two flip-flops, line stored inverted)
-    ----------------------------------------------------------------------------
-    rx_in <= NOT RxD;
-
-    syncFF1 : enARdFF_2
-        PORT MAP (
-            i_resetBar => i_resetBar,
-            i_d        => rx_in,
-            i_enable   => '1',
-            i_clock    => i_clock,
-            o_q        => rx_meta,
-            o_qBar     => OPEN
-        );
-
-    syncFF2 : enARdFF_2
-        PORT MAP (
-            i_resetBar => i_resetBar,
-            i_d        => rx_meta,
-            i_enable   => '1',
-            i_clock    => i_clock,
-            o_q        => OPEN,
-            o_qBar     => rx_s
-        );
-
-    ----------------------------------------------------------------------------
-    -- Receiver
+    -- Receiver (RxD connected directly)
     ----------------------------------------------------------------------------
     u_rx : receiver
         PORT MAP (
             i_clock     => i_clock,
             i_resetBar  => i_resetBar,
             i_bclkx8_en => bclkx8_en,
-            i_rxd       => rx_s,
+            i_rxd       => RxD,
             i_readRDR   => readRDR,
             o_data      => rdr,
             o_rdrf      => rdrf,

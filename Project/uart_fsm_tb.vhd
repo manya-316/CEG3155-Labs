@@ -1,22 +1,26 @@
 --------------------------------------------------------------------------------
--- uart_fsm_tb
--- The testbench plays the role of everything around the UART FSM:
---   * a 100 MHz clock and an active-low reset
---   * a model of the UART seen from the bus: address decoding (table 3),
---     TDR, RDR, SCCR and the TDRE / RDRF flags. TDRE is '1' after reset, goes
---     to '0' when TDR is written, and comes back to '1' TX_DELAY clocks later
---     (the transmitter taking the byte). Every byte that leaves TDR is logged.
---   * the traffic light, driving state_info
---   * a "sender" that gives the UART a received byte (RDR loaded, RDRF = 1)
+-- uart_fsm_tb : self-checking testbench for uart_fsm
 --
--- The testbench checks that
---   * SCCR is written once, with 0x00
---   * after reset, and after every change of state_info, the right 6-byte
---     message is sent, and nothing is sent while the state stays the same
---   * a received byte is read (RDRF cleared) and toggles the invert flag, and
---     the messages that follow have the case of their letters swapped
---   * a change of state_info in the middle of a message does not corrupt it:
---     that message is finished, then the new one is sent
+-- The testbench plays the two neighbours of the FSM:
+--   * the traffic light controller: it drives the 2-bit light state
+--   * the UART: a small model of the bus side. It answers reads of SCSR and
+--     RDR in the same clock, records every byte written to TDR, and keeps
+--     TDRE low for a few clocks after each write (like a busy transmitter).
+--
+-- Tests:
+--   1. After reset: SCCR is written once with 0x00, then the message of
+--      state 00 goes out without any state change
+--   2. Nothing is sent while the light state stays the same
+--   3. States 01, 10 and 11 each give their own 6-byte message
+--   4. If the light changes in the middle of a message, the message is
+--      finished first, then the new one follows
+--   5. A received byte (RDRF = '1') is read from RDR and toggles the invert
+--      flag, and the next message has its letters in the other case
+--   6. TDR is never written while TDRE = '0'
+--
+-- SEP is the third character of every message. The project asks for an
+-- underscore ("Mg_Sr").
+-- The run ends by itself and prints PASSED or FAILED in the console.
 --------------------------------------------------------------------------------
 LIBRARY ieee;
 USE ieee.std_logic_1164.ALL;
@@ -42,38 +46,38 @@ ARCHITECTURE testbench OF uart_fsm_tb IS
     END COMPONENT;
 
     CONSTANT CLK_PERIOD : TIME    := 10 ns;      -- 100 MHz
-    CONSTANT TX_DELAY   : INTEGER := 20;         -- clocks the transmitter model needs per byte
-    CONSTANT MSG_TIMEOUT : TIME   := 20 us;      -- plenty for 6 bytes
+    CONSTANT TDRE_DELAY : INTEGER := 12;         -- clocks TDRE stays low after a write
 
-    TYPE byte_array IS ARRAY (0 TO 63) OF STD_LOGIC_VECTOR(7 DOWNTO 0);
-    TYPE msg_array  IS ARRAY (0 TO 3) OF STRING(1 TO 6);
-    CONSTANT MESSAGES : msg_array := (
-        "Mg Sr" & CR,       -- state_info = 00
-        "My Sr" & CR,       -- state_info = 01
-        "Mr Sg" & CR,       -- state_info = 10
-        "Mr Sy" & CR        -- state_info = 11
-    );
+    CONSTANT SEP : STD_LOGIC_VECTOR(7 DOWNTO 0) := x"5F";   -- '_' (third character)
+
+    SUBTYPE byte IS STD_LOGIC_VECTOR(7 DOWNTO 0);
+    TYPE byte_array IS ARRAY (0 TO 127) OF byte;
 
     SIGNAL clk        : STD_LOGIC := '0';
     SIGNAL resetBar   : STD_LOGIC := '0';
     SIGNAL state_info : STD_LOGIC_VECTOR(1 DOWNTO 0) := "00";
-    SIGNAL data_in    : STD_LOGIC_VECTOR(7 DOWNTO 0);
-    SIGNAL sel        : STD_LOGIC;
+    SIGNAL bus_rd     : byte;                    -- UART model -> FSM
+    SIGNAL bus_wr     : byte;                    -- FSM -> UART model
+    SIGNAL sel, rw    : STD_LOGIC;
     SIGNAL addr       : STD_LOGIC_VECTOR(1 DOWNTO 0);
-    SIGNAL rw         : STD_LOGIC;
-    SIGNAL data_out   : STD_LOGIC_VECTOR(7 DOWNTO 0);
     SIGNAL invert     : STD_LOGIC;
     SIGNAL y2, y1, y0 : STD_LOGIC;
 
     -- UART model
-    SIGNAL tdr, rdr, sccr : STD_LOGIC_VECTOR(7 DOWNTO 0) := (OTHERS => '0');
-    SIGNAL tdre, rdrf     : STD_LOGIC := '1';
-    SIGNAL tx_cnt         : INTEGER := 0;                  -- clocks since TDR was written
-    SIGNAL tx_log         : byte_array := (OTHERS => (OTHERS => '0'));
-    SIGNAL tx_count       : INTEGER := 0;                  -- bytes sent so far
-    SIGNAL sccr_writes    : INTEGER := 0;
-    SIGNAL rx_push        : STD_LOGIC := '0';              -- gives the UART a received byte
-    SIGNAL rx_byte        : STD_LOGIC_VECTOR(7 DOWNTO 0) := (OTHERS => '0');
+    SIGNAL tdre       : STD_LOGIC := '1';
+    SIGNAL rdrf       : STD_LOGIC := '0';
+    SIGNAL rdr        : byte := (OTHERS => '0');
+    SIGNAL scsr       : byte;
+    SIGNAL rx_arrive  : STD_LOGIC := '0';        -- testbench: "a byte was received"
+    SIGNAL rx_value   : byte := (OTHERS => '0');
+
+    -- what the model saw
+    SIGNAL tx_log       : byte_array := (OTHERS => (OTHERS => '0'));   -- bytes written to TDR
+    SIGNAL tx_count     : INTEGER := 0;
+    SIGNAL sccr_writes  : INTEGER := 0;
+    SIGNAL sccr_value   : byte := (OTHERS => '1');
+    SIGNAL rdr_reads    : INTEGER := 0;
+    SIGNAL busy_writes  : INTEGER := 0;          -- TDR written while TDRE = '0' (must stay 0)
 
     SIGNAL sim_done   : BOOLEAN := FALSE;
 BEGIN
@@ -83,11 +87,11 @@ BEGIN
             i_clock      => clk,
             i_resetBar   => resetBar,
             i_state_info => state_info,
-            i_data_in    => data_in,
+            i_data_in    => bus_rd,
             o_select     => sel,
             o_addr       => addr,
             o_rw         => rw,
-            o_data_out   => data_out,
+            o_data_out   => bus_wr,
             o_invert     => invert,
             o_y2         => y2,
             o_y1         => y1,
@@ -106,209 +110,211 @@ BEGIN
         WAIT;
     END PROCESS clock_gen;
 
-    -- Read side of the address decoder (table 3): data is there in the same
-    -- clock cycle as the address
-    data_in <= rdr                                  WHEN addr = "00" ELSE   -- DATA BUS <- RDR
-               tdre & rdrf & "000000"               WHEN addr = "01" ELSE   -- DATA BUS <- SCSR
-               sccr                                 WHEN addr = "11" ELSE   -- DATA BUS <- SCCR
-               x"00";
+    ----------------------------------------------------------------------------
+    -- UART model, read side: answers in the same clock (like the real uart)
+    ----------------------------------------------------------------------------
+    scsr <= tdre & rdrf & "000000";
 
-    -- Write side of the address decoder, flags, and the transmitter
+    bus_rd <= scsr WHEN (sel = '1' AND rw = '1' AND addr = "01") ELSE
+              rdr  WHEN (sel = '1' AND rw = '1' AND addr = "00") ELSE
+              x"00";
+
+    ----------------------------------------------------------------------------
+    -- UART model, write side and flags
+    ----------------------------------------------------------------------------
     uart_model : PROCESS (clk, resetBar)
+        VARIABLE busy : INTEGER := 0;
     BEGIN
         IF resetBar = '0' THEN
-            tdr        <= (OTHERS => '0');
-            rdr        <= (OTHERS => '0');
-            sccr       <= (OTHERS => '0');
-            tdre       <= '1';
-            rdrf       <= '0';
-            tx_cnt     <= 0;
-            tx_count   <= 0;
-            sccr_writes <= 0;
+            tdre <= '1';
+            rdrf <= '0';
+            busy := 0;
         ELSIF rising_edge(clk) THEN
-            -- transmitter: TDR -> TSR some clocks after TDR was written
-            IF tdre = '0' THEN
-                IF tx_cnt = TX_DELAY THEN
-                    tx_log(tx_count) <= tdr;
-                    tx_count         <= tx_count + 1;
-                    tdre             <= '1';
-                    tx_cnt           <= 0;
-                ELSE
-                    tx_cnt <= tx_cnt + 1;
+            -- transmitter becomes free again after TDRE_DELAY clocks
+            IF busy > 0 THEN
+                busy := busy - 1;
+                IF busy = 0 THEN
+                    tdre <= '1';
                 END IF;
             END IF;
 
-            -- CPU reads RDR: RDRF goes back to 0
-            IF sel = '1' AND rw = '1' AND addr = "00" THEN
+            IF sel = '1' AND rw = '0' AND addr = "00" THEN          -- write TDR
+                IF tdre = '0' THEN
+                    busy_writes <= busy_writes + 1;
+                END IF;
+                tx_log(tx_count) <= bus_wr;
+                tx_count <= tx_count + 1;
+                tdre <= '0';
+                busy := TDRE_DELAY;
+            END IF;
+
+            IF sel = '1' AND rw = '0' AND addr(1) = '1' THEN        -- write SCCR
+                sccr_writes <= sccr_writes + 1;
+                sccr_value  <= bus_wr;
+            END IF;
+
+            IF sel = '1' AND rw = '1' AND addr = "00" THEN          -- read RDR
+                rdr_reads <= rdr_reads + 1;
                 rdrf <= '0';
             END IF;
 
-            -- receiver gives a new byte
-            IF rx_push = '1' THEN
-                rdr  <= rx_byte;
+            IF rx_arrive = '1' THEN                                 -- a byte arrives
+                rdr  <= rx_value;
                 rdrf <= '1';
-            END IF;
-
-            -- CPU writes
-            IF sel = '1' AND rw = '0' THEN
-                IF addr = "00" THEN                 -- TDR <- DATA BUS, TDRE <- 0
-                    tdr    <= data_out;
-                    tdre   <= '0';
-                    tx_cnt <= 0;
-                ELSIF addr = "11" THEN              -- SCCR <- DATA BUS
-                    sccr        <= data_out;
-                    sccr_writes <= sccr_writes + 1;
-                END IF;
             END IF;
         END IF;
     END PROCESS uart_model;
 
-    -- Stimulus and checker
+    ----------------------------------------------------------------------------
+    -- Stimulus and checks
+    ----------------------------------------------------------------------------
     stimulus : PROCESS
-        VARIABLE errors : INTEGER := 0;
+        VARIABLE errors   : INTEGER := 0;
+        VARIABLE checked  : INTEGER := 0;        -- bytes of tx_log already checked
+        VARIABLE n_before : INTEGER;
 
-        -- ASCII code of one character of an expected message
-        FUNCTION expected_byte (
-            msg : INTEGER;
-            k   : INTEGER;
-            inv : BOOLEAN
-        ) RETURN STD_LOGIC_VECTOR IS
-            VARIABLE c : CHARACTER := MESSAGES(msg)(k + 1);
-            VARIABLE b : STD_LOGIC_VECTOR(7 DOWNTO 0);
+        -- the byte the FSM should send: light state, byte number, inverted or not
+        FUNCTION msg_byte (st : STD_LOGIC_VECTOR(1 DOWNTO 0); k : INTEGER; inv : BOOLEAN)
+            RETURN STD_LOGIC_VECTOR IS
+            VARIABLE b : byte;
         BEGIN
-            b := STD_LOGIC_VECTOR(TO_UNSIGNED(CHARACTER'POS(c), 8));
-            IF inv AND ((c >= 'A' AND c <= 'Z') OR (c >= 'a' AND c <= 'z')) THEN
-                b(5) := NOT b(5);                   -- swap the case
+            CASE k IS
+                WHEN 0 => b := x"4D";                                -- 'M'
+                WHEN 1 =>
+                    IF    st = "00" THEN b := x"67";                 -- 'g'
+                    ELSIF st = "01" THEN b := x"79";                 -- 'y'
+                    ELSE                 b := x"72";                 -- 'r'
+                    END IF;
+                WHEN 2 => b := SEP;
+                WHEN 3 => b := x"53";                                -- 'S'
+                WHEN 4 =>
+                    IF    st = "10" THEN b := x"67";                 -- 'g'
+                    ELSIF st = "11" THEN b := x"79";                 -- 'y'
+                    ELSE                 b := x"72";                 -- 'r'
+                    END IF;
+                WHEN OTHERS => b := x"0D";                           -- carriage return
+            END CASE;
+            IF inv AND k /= 2 AND k /= 5 THEN
+                b := b XOR x"20";                                    -- swap the case of letters
             END IF;
             RETURN b;
-        END FUNCTION expected_byte;
+        END FUNCTION msg_byte;
 
-        -- Wait for the message whose first byte is number first, and check it
-        PROCEDURE check_msg (
-            first : IN INTEGER;
-            msg   : IN INTEGER;
-            inv   : IN BOOLEAN;
-            name  : IN STRING
+        -- wait for the next 6 bytes and compare them with the expected message
+        PROCEDURE expect_message (
+            st   : IN STD_LOGIC_VECTOR(1 DOWNTO 0);
+            inv  : IN BOOLEAN;
+            what : IN STRING
         ) IS
             VARIABLE ok : BOOLEAN := TRUE;
         BEGIN
-            IF tx_count < first + 6 THEN
-                WAIT UNTIL tx_count >= first + 6 FOR MSG_TIMEOUT;
+            IF tx_count < checked + 6 THEN
+                WAIT UNTIL tx_count >= checked + 6 FOR 2000 * CLK_PERIOD;
             END IF;
-
-            IF tx_count < first + 6 THEN
+            IF tx_count < checked + 6 THEN
                 errors := errors + 1;
-                REPORT name & ": message was not sent in time" SEVERITY ERROR;
+                REPORT what & ": message not sent (only "
+                       & INTEGER'IMAGE(tx_count - checked) & " of 6 bytes)" SEVERITY ERROR;
+                checked := tx_count;
             ELSE
                 FOR k IN 0 TO 5 LOOP
-                    IF tx_log(first + k) /= expected_byte(msg, k, inv) THEN
-                        ok     := FALSE;
-                        errors := errors + 1;
-                        REPORT name & ": byte " & INTEGER'IMAGE(k) & " is "
-                               & INTEGER'IMAGE(TO_INTEGER(UNSIGNED(tx_log(first + k))))
+                    IF tx_log(checked + k) /= msg_byte(st, k, inv) THEN
+                        ok := FALSE;
+                        REPORT what & ": byte " & INTEGER'IMAGE(k) & " is "
+                               & INTEGER'IMAGE(to_integer(unsigned(tx_log(checked + k))))
                                & ", expected "
-                               & INTEGER'IMAGE(TO_INTEGER(UNSIGNED(expected_byte(msg, k, inv))))
+                               & INTEGER'IMAGE(to_integer(unsigned(msg_byte(st, k, inv))))
                             SEVERITY ERROR;
                     END IF;
                 END LOOP;
+                checked := checked + 6;
                 IF ok THEN
-                    REPORT name & " OK";
+                    REPORT what & " OK";
+                ELSE
+                    errors := errors + 1;
                 END IF;
             END IF;
-        END PROCEDURE check_msg;
+        END PROCEDURE expect_message;
 
-        -- Nothing must be sent for a while
-        PROCEDURE check_quiet (
-            name : IN STRING
-        ) IS
-            VARIABLE before : INTEGER := tx_count;
+        PROCEDURE expect (ok : IN BOOLEAN; what : IN STRING) IS
         BEGIN
-            WAIT FOR 300 * CLK_PERIOD;
-            IF tx_count /= before THEN
+            IF ok THEN
+                REPORT what & " OK";
+            ELSE
                 errors := errors + 1;
-                REPORT name & ": bytes were sent while the state did not change" SEVERITY ERROR;
+                REPORT what & " WRONG" SEVERITY ERROR;
             END IF;
-        END PROCEDURE check_quiet;
+        END PROCEDURE expect;
 
-        -- The receiver gives a byte to the UART, the FSM must read it
-        PROCEDURE receive_byte (
-            data : IN STD_LOGIC_VECTOR(7 DOWNTO 0);
-            inv  : IN STD_LOGIC;                    -- expected invert flag afterwards
-            name : IN STRING
-        ) IS
+        -- the UART "receives" one byte: RDRF goes to '1' until the FSM reads RDR
+        PROCEDURE receive_byte (b : IN STD_LOGIC_VECTOR(7 DOWNTO 0)) IS
         BEGIN
             WAIT UNTIL falling_edge(clk);
-            rx_byte <= data;
-            rx_push <= '1';
+            rx_value  <= b;
+            rx_arrive <= '1';
             WAIT UNTIL falling_edge(clk);
-            rx_push <= '0';
-            WAIT FOR 20 * CLK_PERIOD;
-
-            IF rdrf /= '0' THEN
-                errors := errors + 1;
-                REPORT name & ": RDRF was not cleared, RDR was not read" SEVERITY ERROR;
-            END IF;
-            IF invert /= inv THEN
-                errors := errors + 1;
-                REPORT name & ": invert flag is wrong" SEVERITY ERROR;
-            END IF;
+            rx_arrive <= '0';
+            WAIT UNTIL rdrf = '0' FOR 200 * CLK_PERIOD;
+            WAIT UNTIL falling_edge(clk);
         END PROCEDURE receive_byte;
-
-        PROCEDURE set_state (
-            s : IN STD_LOGIC_VECTOR(1 DOWNTO 0)
-        ) IS
-        BEGIN
-            WAIT UNTIL falling_edge(clk);
-            state_info <= s;
-        END PROCEDURE set_state;
     BEGIN
-        resetBar   <= '0';
+        -- Test 1: reset, SCCR write, first message
         state_info <= "00";
+        resetBar   <= '0';
         WAIT FOR 5 * CLK_PERIOD;
         WAIT UNTIL falling_edge(clk);
         resetBar <= '1';
 
-        -- 1. after reset: SCCR init, then the first message without any change
-        check_msg(0, 0, FALSE, "after reset, Mg Sr");
-        IF sccr /= x"00" OR sccr_writes /= 1 THEN
-            errors := errors + 1;
-            REPORT "SCCR must be written exactly once, with 0x00" SEVERITY ERROR;
-        END IF;
-        check_quiet("after the first message");
+        expect_message("00", FALSE, "After reset, message for state 00 (Mg_Sr)");
+        expect(sccr_writes = 1 AND sccr_value = x"00", "SCCR written once with 0x00");
 
-        -- 2. one message per state change
-        set_state("01");
-        check_msg(6, 1, FALSE, "My Sr");
-        check_quiet("after My Sr");
+        -- Test 2: nothing is sent while the state stays the same
+        n_before := tx_count;
+        WAIT FOR 300 * CLK_PERIOD;
+        expect(tx_count = n_before, "No message while the light state is unchanged");
 
-        set_state("10");
-        check_msg(12, 2, FALSE, "Mr Sg");
-        set_state("11");
-        check_msg(18, 3, FALSE, "Mr Sy");
-        check_quiet("after Mr Sy");
+        -- Test 3: the other three states
+        WAIT UNTIL falling_edge(clk);
+        state_info <= "01";
+        expect_message("01", FALSE, "Message for state 01 (My_Sr)");
+        WAIT UNTIL falling_edge(clk);
+        state_info <= "10";
+        expect_message("10", FALSE, "Message for state 10 (Mr_Sg)");
+        WAIT UNTIL falling_edge(clk);
+        state_info <= "11";
+        expect_message("11", FALSE, "Message for state 11 (Mr_Sy)");
 
-        -- 3. a received byte switches to inverted messages
-        receive_byte(x"41", '1', "first received byte");
-        check_quiet("after the first received byte");     -- reading does not send anything
-        set_state("00");
-        check_msg(24, 0, TRUE, "inverted Mg Sr");
+        -- Test 4: the light changes in the middle of a message
+        WAIT UNTIL falling_edge(clk);
+        state_info <= "00";
+        WAIT UNTIL tx_count >= checked + 2 FOR 2000 * CLK_PERIOD;   -- 2 bytes are out
+        WAIT UNTIL falling_edge(clk);
+        state_info <= "01";
+        expect_message("00", FALSE, "Change during a message: old message is finished");
+        expect_message("01", FALSE, "Change during a message: new message follows");
 
-        -- 4. and another one switches back
-        receive_byte(x"0D", '0', "second received byte");
-        set_state("01");
-        check_msg(30, 1, FALSE, "My Sr, not inverted again");
+        -- Test 5: a received byte toggles the invert flag
+        WAIT FOR 100 * CLK_PERIOD;
+        receive_byte(x"69");                                         -- 'i'
+        expect(rdr_reads = 1, "Received byte was read from RDR");
+        expect(invert = '1', "Invert flag is '1' after one received byte");
+        WAIT UNTIL falling_edge(clk);
+        state_info <= "10";
+        expect_message("10", TRUE, "Inverted message for state 10 (mR_sG)");
 
-        -- 5. the state changes in the middle of a message: the message that
-        --    was started is finished, then the new one follows
-        set_state("10");
-        WAIT UNTIL tx_count >= 39;                        -- 3 bytes of Mr Sg are out
-        set_state("11");
-        check_msg(36, 2, FALSE, "Mr Sg interrupted by a change");
-        check_msg(42, 3, FALSE, "Mr Sy after the change");
-        check_quiet("at the end");
+        receive_byte(x"69");
+        expect(invert = '0', "Invert flag is back to '0' after a second byte");
+        WAIT UNTIL falling_edge(clk);
+        state_info <= "11";
+        expect_message("11", FALSE, "Normal message again for state 11 (Mr_Sy)");
+
+        -- Test 6: the handshake was respected the whole time
+        expect(busy_writes = 0, "TDR never written while TDRE = '0'");
+        WAIT FOR 300 * CLK_PERIOD;
+        expect(tx_count = checked, "No extra bytes were sent");
 
         IF errors = 0 THEN
-            REPORT "uart_fsm_tb PASSED: all messages were correct";
+            REPORT "uart_fsm_tb PASSED";
         ELSE
             REPORT "uart_fsm_tb FAILED with " & INTEGER'IMAGE(errors) & " error(s)" SEVERITY ERROR;
         END IF;
