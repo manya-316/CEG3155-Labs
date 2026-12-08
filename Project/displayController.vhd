@@ -4,7 +4,7 @@
 -- lit at a time.  A free-running 17-bit refresh counter on the 100 MHz clock
 -- uses bit 16 to alternate between digit 0 (right) and digit 1 (left), about
 -- 1.3 ms per full scan, which looks steady to the eye.
---   AN(0) -> right digit (BCD2, ones),  AN(1) -> left digit (BCD1, tens)
+--   AN(0) -> right digit (BCD2, ones),  AN(4) -> left digit (BCD1, tens)
 --   AN(7 downto 2) held high (off).  Anodes are active low.
 -- Segment decoding uses the course-provided dec_7seg core (R. Abielmona),
 -- whose separate active-low a..g outputs are packed into SEG(0)=a ... SEG(6)=g.
