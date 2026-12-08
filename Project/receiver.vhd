@@ -10,7 +10,9 @@
 --
 -- RxD goes straight into RX_FSM and RSR, as in figure 3. It is not
 -- synchronized with our clock, which is why it is sampled 8 times per bit
--- and read in the middle of each bit (section 5.3 of the project).
+-- and read in the middle of each bit (section 5.3 of the project). The
+-- two-flip-flop synchronizer that protects against metastability is in front
+-- of this module, in uart.vhd.
 --------------------------------------------------------------------------------
 LIBRARY ieee;
 USE ieee.std_logic_1164.ALL;
