@@ -130,6 +130,7 @@ ARCHITECTURE struct OF uart_fsm IS
     -- invert flag
     SIGNAL inv, invBar               : STD_LOGIC;
     SIGNAL is_letter, swap_case      : STD_LOGIC;
+        SIGNAL is_enter, inv_en          : STD_LOGIC;
 
     -- ASCII of the debug messages "Mg_Sr", "My_Sr", "Mr_Sg", "Mr_Sy" + CR
     CONSTANT CH_M  : STD_LOGIC_VECTOR(7 DOWNTO 0) := x"4D";   -- 'M'
@@ -322,13 +323,17 @@ BEGIN
     -- When set, the letters of the message get the case swapped (bit 5 of the
     -- ASCII code); the underscore and the carriage return are left alone.
     ----------------------------------------------------------------------------
+    is_enter <= (NOT i_data_in(7)) AND (NOT i_data_in(6)) AND (NOT i_data_in(5))
+                AND (NOT i_data_in(4)) AND i_data_in(3) AND i_data_in(2)
+                AND (NOT i_data_in(1)) AND i_data_in(0);
+    inv_en   <= st_E AND is_enter;
     invBar <= NOT inv;
 
     invFF : enARdFF_2
         PORT MAP (
             i_resetBar => i_resetBar,
             i_d        => invBar,
-            i_enable   => st_E,
+            i_enable   => inv_en,
             i_clock    => i_clock,
             o_q        => inv,
             o_qBar     => OPEN
