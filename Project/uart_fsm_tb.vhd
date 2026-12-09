@@ -259,15 +259,18 @@ BEGIN
         expect_message("01", FALSE, "Change during a message: new message follows");
 
         WAIT FOR 100 * CLK_PERIOD;
-        receive_byte(x"69");
+        receive_byte(x"69");                                         -- 'i' is not Enter
         expect(rdr_reads = 1, "Received byte was read from RDR");
-        expect(invert = '1', "Invert flag is '1' after one received byte");
+        expect(invert = '0', "Invert flag stays '0' after a byte that is not Enter");
+        receive_byte(x"0D");                                         -- Enter
+        expect(rdr_reads = 2, "Enter was read from RDR");
+        expect(invert = '1', "Invert flag is '1' after Enter");
         WAIT UNTIL falling_edge(clk);
         state_info <= "10";
         expect_message("10", TRUE, "Inverted message for state 10 (mR_sG)");
 
-        receive_byte(x"69");
-        expect(invert = '0', "Invert flag is back to '0' after a second byte");
+        receive_byte(x"0D");
+        expect(invert = '0', "Invert flag is back to '0' after a second Enter");
         WAIT UNTIL falling_edge(clk);
         state_info <= "11";
         expect_message("11", FALSE, "Normal message again for state 11 (Mr_Sy)");

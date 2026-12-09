@@ -233,8 +233,12 @@ BEGIN
         END LOOP;
 
         WAIT FOR 3 * BIT_TIME;
-        pc_send(x"69");
-        check_message(TRUE, "Inverted message");
+        pc_send(x"69");                              -- 'i' is not Enter
+        check_message(FALSE, "Message after a byte that is not Enter");
+
+        WAIT FOR 3 * BIT_TIME;
+        pc_send(x"0D");                              -- Enter
+        check_message(TRUE, "Inverted message after Enter");
 
         IF pc_errors /= 0 THEN
             errors := errors + 1;
@@ -242,8 +246,8 @@ BEGIN
         END IF;
 
         IF errors = 0 THEN
-            REPORT "top_level_tb PASSED: " & INTEGER'IMAGE(N_NORMAL + 1)
-                   & " messages correct, in order, matching the lights, and the invert works";
+            REPORT "top_level_tb PASSED: " & INTEGER'IMAGE(N_NORMAL + 2)
+                   & " messages correct, in order, matching the lights, and Enter inverts them";
         ELSE
             REPORT "top_level_tb FAILED with " & INTEGER'IMAGE(errors) & " error(s)" SEVERITY ERROR;
         END IF;
