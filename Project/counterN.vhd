@@ -1,11 +1,5 @@
---------------------------------------------------------------------------------
--- counterN : N-bit synchronous up counter with enable and synchronous clear
--- Structural: N enARdFF_2 flip-flops plus a ripple-carry incrementer.
---   bit i toggles when all lower bits are 1 (carry(i) = q(i-1)...q(0))
---   i_clear has priority and loads all zeros on the next clock edge.
--- Used for: MS green counter, SS green counter, MS yellow timer (MT),
---           SS yellow timer (ST) and the 17-bit display refresh counter.
---------------------------------------------------------------------------------
+-- counterN : N-bit counter, clear has priority over enable
+
 LIBRARY ieee;
 USE ieee.std_logic_1164.ALL;
 
@@ -14,8 +8,8 @@ ENTITY counterN IS
     PORT (
         i_clock    : IN  STD_LOGIC;
         i_resetBar : IN  STD_LOGIC;
-        i_enable   : IN  STD_LOGIC;   -- count up by one on this clock edge
-        i_clear    : IN  STD_LOGIC;   -- synchronous clear (priority)
+        i_enable   : IN  STD_LOGIC;
+        i_clear    : IN  STD_LOGIC;
         o_count    : OUT STD_LOGIC_VECTOR(N-1 DOWNTO 0)
     );
 END counterN;
@@ -29,14 +23,13 @@ ARCHITECTURE structural OF counterN IS
     SIGNAL int_q, int_d, int_carry : STD_LOGIC_VECTOR(N-1 DOWNTO 0);
     SIGNAL int_ffEnable : STD_LOGIC;
 BEGIN
-    -- Flip-flops load when counting or clearing
     int_ffEnable <= i_enable OR i_clear;
 
-    -- Incrementer carry chain
+    -- incrementer
     int_carry(0) <= '1';
 
     bits : FOR i IN 0 TO N-1 GENERATE
-        -- next value = (q + 1) unless clearing
+        -- clear loads zero
         int_d(i) <= (int_q(i) XOR int_carry(i)) AND (NOT i_clear);
 
         carryChain : IF i < N-1 GENERATE

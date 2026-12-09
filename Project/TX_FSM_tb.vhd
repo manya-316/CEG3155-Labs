@@ -1,14 +1,5 @@
---------------------------------------------------------------------------------
 -- TX_FSM_tb
--- The testbench plays the role of everything around the FSM:
---   * a 100 MHz clock and an active-low reset
---   * a baud tick (one clock wide) every TICK_DIV clocks. A small divider is
---     used so a whole frame fits in a few microseconds of simulation.
---   * a simple model of TDR, TSR and the TDRE flag
---   * a "CPU" that writes a byte into TDR whenever TDRE = '1'
---   * a "receiver" that watches TX, samples the middle of every bit and
---     compares the byte it rebuilds with the byte that was sent
---------------------------------------------------------------------------------
+
 LIBRARY ieee;
 USE ieee.std_logic_1164.ALL;
 USE ieee.numeric_std.ALL;
@@ -30,22 +21,22 @@ ARCHITECTURE testbench OF TX_FSM_tb IS
         );
     END COMPONENT;
 
-    CONSTANT CLK_PERIOD : TIME    := 10 ns;                  -- 100 MHz
-    CONSTANT TICK_DIV   : INTEGER := 16;                     -- clocks per baud tick
-    CONSTANT BIT_TIME   : TIME    := CLK_PERIOD * TICK_DIV;  -- one bit on TX
+    CONSTANT CLK_PERIOD : TIME    := 10 ns;
+    CONSTANT TICK_DIV   : INTEGER := 16;
+    CONSTANT BIT_TIME   : TIME    := CLK_PERIOD * TICK_DIV;
 
     CONSTANT N_BYTES : INTEGER := 9;
     TYPE byte_array IS ARRAY (0 TO N_BYTES-1) OF STD_LOGIC_VECTOR(7 DOWNTO 0);
     CONSTANT MESSAGE : byte_array := (
-        x"55",          -- 'U', alternating bits (figure 2 of the project)
-        x"00",          -- only the stop bit is high
-        x"FF",          -- only the start bit is low
-        x"4D",          -- 'M'
-        x"67",          -- 'g'
-        x"5F",          -- '_'
-        x"53",          -- 'S'
-        x"72",          -- 'r'
-        x"0D"           -- carriage return
+        x"55",
+        x"00",
+        x"FF",
+        x"4D",
+        x"67",
+        x"5F",
+        x"53",
+        x"72",
+        x"0D"
     );
 
     SIGNAL clk       : STD_LOGIC := '0';
@@ -57,14 +48,15 @@ ARCHITECTURE testbench OF TX_FSM_tb IS
     SIGNAL load_tsr, shift_tsr, set_tdre : STD_LOGIC;
     SIGNAL tx        : STD_LOGIC;
 
-    SIGNAL wr        : STD_LOGIC := '0';                      -- CPU writes TDR
+    SIGNAL wr        : STD_LOGIC := '0';
     SIGNAL wr_data   : STD_LOGIC_VECTOR(7 DOWNTO 0) := (OTHERS => '0');
 
-    SIGNAL rx_byte   : STD_LOGIC_VECTOR(7 DOWNTO 0) := (OTHERS => '0');  -- last byte decoded from TX
-    SIGNAL rx_count  : INTEGER := 0;                          -- frames decoded so far
+    SIGNAL rx_byte   : STD_LOGIC_VECTOR(7 DOWNTO 0) := (OTHERS => '0');
+    SIGNAL rx_count  : INTEGER := 0;
     SIGNAL sim_done  : BOOLEAN := FALSE;
 BEGIN
 
+    -- device under test
     dut : TX_FSM
         PORT MAP (
             i_clock     => clk,
@@ -81,7 +73,7 @@ BEGIN
             TX          => tx
         );
 
-    -- 100 MHz clock, stops when the test is finished
+    -- 100 MHz clock
     clock_gen : PROCESS
     BEGIN
         WHILE NOT sim_done LOOP
@@ -93,7 +85,7 @@ BEGIN
         WAIT;
     END PROCESS clock_gen;
 
-    -- Baud tick: high for one clock out of every TICK_DIV
+    -- enable pulse, one clock wide
     tick_gen : PROCESS (clk, resetBar)
         VARIABLE count : INTEGER RANGE 0 TO TICK_DIV-1 := 0;
     BEGIN
@@ -111,7 +103,7 @@ BEGIN
         END IF;
     END PROCESS tick_gen;
 
-    -- Model of TDR, TSR and TDRE (the transmitter datapath and status flag)
+    -- model of TDR, TSR and TDRE
     datapath_model : PROCESS (clk, resetBar)
     BEGIN
         IF resetBar = '0' THEN
@@ -120,23 +112,23 @@ BEGIN
             tdre <= '1';
         ELSIF rising_edge(clk) THEN
             IF load_tsr = '1' THEN
-                tsr <= tdr;                          -- TSR <- TDR
+                tsr <= tdr;
             ELSIF shift_tsr = '1' THEN
-                tsr <= '1' & tsr(7 DOWNTO 1);        -- shift right, fill with '1'
+                tsr <= '1' & tsr(7 DOWNTO 1);
             END IF;
 
             IF set_tdre = '1' THEN
-                tdre <= '1';                         -- TDR is free again
+                tdre <= '1';
             END IF;
 
             IF wr = '1' THEN
-                tdr  <= wr_data;                     -- CPU writes a byte
-                tdre <= '0';                         -- TDR is now full
+                tdr  <= wr_data;
+                tdre <= '0';
             END IF;
         END IF;
     END PROCESS datapath_model;
 
-    -- "CPU": wait for TDRE = '1', then write the next byte into TDR
+    -- CPU writes a byte when TDRE = 1
     cpu : PROCESS
     BEGIN
         resetBar <= '0';
@@ -157,7 +149,7 @@ BEGIN
         WAIT;
     END PROCESS cpu;
 
-    -- "Receiver": rebuild each byte from the TX line and check it
+    -- PC decodes TX
     receiver : PROCESS
         VARIABLE data   : STD_LOGIC_VECTOR(7 DOWNTO 0);
         VARIABLE errors : INTEGER := 0;
@@ -169,19 +161,19 @@ BEGIN
         END IF;
 
         FOR i IN 0 TO N_BYTES-1 LOOP
-            WAIT UNTIL falling_edge(tx);             -- start bit begins
-            WAIT FOR BIT_TIME / 2;                   -- middle of the start bit
+            WAIT UNTIL falling_edge(tx);
+            WAIT FOR BIT_TIME / 2;
             IF tx /= '0' THEN
                 errors := errors + 1;
                 REPORT "Frame " & INTEGER'IMAGE(i) & ": start bit is not low" SEVERITY ERROR;
             END IF;
 
-            FOR b IN 0 TO 7 LOOP                     -- eight data bits, LSB first
+            FOR b IN 0 TO 7 LOOP
                 WAIT FOR BIT_TIME;
                 data(b) := tx;
             END LOOP;
 
-            WAIT FOR BIT_TIME;                       -- middle of the stop bit
+            WAIT FOR BIT_TIME;
             IF tx /= '1' THEN
                 errors := errors + 1;
                 REPORT "Frame " & INTEGER'IMAGE(i) & ": stop bit is not high" SEVERITY ERROR;
@@ -203,7 +195,7 @@ BEGIN
             END IF;
         END LOOP;
 
-        WAIT FOR 3 * BIT_TIME;                       -- line must stay idle afterwards
+        WAIT FOR 3 * BIT_TIME;
         IF tx /= '1' THEN
             errors := errors + 1;
             REPORT "TX did not return to idle" SEVERITY ERROR;

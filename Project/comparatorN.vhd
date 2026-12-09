@@ -1,8 +1,5 @@
---------------------------------------------------------------------------------
--- comparatorN : N-bit equality comparator
--- Structural: one XNOR per bit (1-bit comparator) feeding an AND chain.
--- o_eq = '1' when i_a = i_b.  Signals "counter expired" to the FSM.
---------------------------------------------------------------------------------
+-- comparatorN : N-bit comparator, o_eq = 1 when i_a = i_b
+
 LIBRARY ieee;
 USE ieee.std_logic_1164.ALL;
 
@@ -18,8 +15,8 @@ END comparatorN;
 ARCHITECTURE structural OF comparatorN IS
     SIGNAL int_bitEq, int_chain : STD_LOGIC_VECTOR(N-1 DOWNTO 0);
 BEGIN
+    -- per-bit compare, chained from the LSB
     bits : FOR i IN 0 TO N-1 GENERATE
-        -- 1-bit comparator
         int_bitEq(i) <= NOT (i_a(i) XOR i_b(i));
 
         firstBit : IF i = 0 GENERATE

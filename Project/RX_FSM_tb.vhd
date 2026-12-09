@@ -1,18 +1,5 @@
---------------------------------------------------------------------------------
--- RX_FSM_tb--
--- The testbench plays the role of everything around the FSM:
---   * a 100 MHz clock and an active-low reset
---   * the BClkx8 tick (one clock wide) every TICK_DIV clocks, so one bit on
---     the RX line lasts 8 ticks. A small divider is used so a whole frame
---     fits in a few microseconds of simulation.
---   * a "sender" that drives serial frames onto RX: start bit, eight data
---     bits LSB first, stop bit. The frames are deliberately not lined up
---     with the clock, like a real asynchronous input.
---   * a simple model of RSR, RDR and the RDRF and FE flags
---
--- For every frame the testbench checks, at the end of the stop bit, that
---   RDRF = '1', RDR holds the byte that was sent, and FE is as expected.
---------------------------------------------------------------------------------
+-- RX_FSM_tb
+
 LIBRARY ieee;
 USE ieee.std_logic_1164.ALL;
 USE ieee.numeric_std.ALL;
@@ -32,39 +19,40 @@ ARCHITECTURE testbench OF RX_FSM_tb IS
         );
     END COMPONENT;
 
-    CONSTANT CLK_PERIOD : TIME    := 10 ns;                      -- 100 MHz
-    CONSTANT TICK_DIV   : INTEGER := 4;                          -- clocks per BClkx8 tick
-    CONSTANT BIT_TIME   : TIME    := CLK_PERIOD * TICK_DIV * 8;  -- one bit on RX
+    CONSTANT CLK_PERIOD : TIME    := 10 ns;
+    CONSTANT TICK_DIV   : INTEGER := 4;
+    CONSTANT BIT_TIME   : TIME    := CLK_PERIOD * TICK_DIV * 8;
 
     CONSTANT N_BYTES : INTEGER := 9;
     TYPE byte_array IS ARRAY (0 TO N_BYTES-1) OF STD_LOGIC_VECTOR(7 DOWNTO 0);
     CONSTANT MESSAGE : byte_array := (
-        x"55",          -- 'U', alternating bits (figure 2 of the project)
-        x"00",          -- all data bits low
-        x"FF",          -- all data bits high
-        x"4D",          -- 'M'
-        x"67",          -- 'g'
-        x"5F",          -- '_'
-        x"53",          -- 'S'
-        x"72",          -- 'r'
-        x"0D"           -- carriage return
+        x"55",
+        x"00",
+        x"FF",
+        x"4D",
+        x"67",
+        x"5F",
+        x"53",
+        x"72",
+        x"0D"
     );
 
     SIGNAL clk        : STD_LOGIC := '0';
     SIGNAL resetBar   : STD_LOGIC := '0';
     SIGNAL bclkx8_en  : STD_LOGIC := '0';
-    SIGNAL rx         : STD_LOGIC := '1';                         -- serial line, idles high
+    SIGNAL rx         : STD_LOGIC := '1';
     SIGNAL y2, y1, y0 : STD_LOGIC;
     SIGNAL shift_rsr, load_rdr, set_rdrf, set_fe : STD_LOGIC;
 
     SIGNAL rsr, rdr   : STD_LOGIC_VECTOR(7 DOWNTO 0) := (OTHERS => '0');
     SIGNAL rdrf, fe   : STD_LOGIC := '0';
-    SIGNAL clr_flags  : STD_LOGIC := '0';                         -- "CPU read": clears RDRF and FE
+    SIGNAL clr_flags  : STD_LOGIC := '0';
 
-    SIGNAL frame_no   : INTEGER := 0;                             -- frame being sent (for the waveform)
+    SIGNAL frame_no   : INTEGER := 0;
     SIGNAL sim_done   : BOOLEAN := FALSE;
 BEGIN
 
+    -- device under test
     dut : RX_FSM
         PORT MAP (
             i_clock     => clk,
@@ -80,7 +68,7 @@ BEGIN
             o_set_fe    => set_fe
         );
 
-    -- 100 MHz clock, stops when the test is finished
+    -- 100 MHz clock
     clock_gen : PROCESS
     BEGIN
         WHILE NOT sim_done LOOP
@@ -92,7 +80,7 @@ BEGIN
         WAIT;
     END PROCESS clock_gen;
 
-    -- BClkx8 tick: high for one clock out of every TICK_DIV
+    -- enable pulse, one clock wide
     tick_gen : PROCESS (clk, resetBar)
         VARIABLE count : INTEGER RANGE 0 TO TICK_DIV-1 := 0;
     BEGIN
@@ -110,7 +98,7 @@ BEGIN
         END IF;
     END PROCESS tick_gen;
 
-    -- Model of RSR, RDR and the RDRF / FE flags (the receiver datapath)
+    -- model of RSR, RDR, RDRF and FE
     datapath_model : PROCESS (clk, resetBar)
     BEGIN
         IF resetBar = '0' THEN
@@ -120,11 +108,11 @@ BEGIN
             fe   <= '0';
         ELSIF rising_edge(clk) THEN
             IF shift_rsr = '1' THEN
-                rsr <= rx & rsr(7 DOWNTO 1);         -- RX enters at the MSB, shift right
+                rsr <= rx & rsr(7 DOWNTO 1);
             END IF;
 
             IF load_rdr = '1' THEN
-                rdr <= rsr;                          -- RDR <- RSR
+                rdr <= rsr;
             END IF;
 
             IF clr_flags = '1' THEN
@@ -141,37 +129,34 @@ BEGIN
         END IF;
     END PROCESS datapath_model;
 
-    -- "Sender" and checker
+    -- stimulus and checks
     stimulus : PROCESS
         VARIABLE errors : INTEGER := 0;
 
-        -- Drive one serial frame on RX, then check what the receiver did.
         PROCEDURE send_and_check (
             data     : IN STD_LOGIC_VECTOR(7 DOWNTO 0);
-            stop_bit : IN STD_LOGIC;                 -- '1' = good frame, '0' = framing error
+            stop_bit : IN STD_LOGIC;
             n        : IN INTEGER
         ) IS
         BEGIN
             frame_no <= n;
 
-            -- clear the flags, as the CPU would after reading RDR
             WAIT UNTIL falling_edge(clk);
             clr_flags <= '1';
             WAIT UNTIL falling_edge(clk);
             clr_flags <= '0';
-            WAIT FOR 3 ns;                           -- move off the clock edge on purpose
+            WAIT FOR 3 ns;
 
-            rx <= '0';                               -- start bit
+            rx <= '0';
             WAIT FOR BIT_TIME;
-            FOR b IN 0 TO 7 LOOP                     -- eight data bits, LSB first
+            FOR b IN 0 TO 7 LOOP
                 rx <= data(b);
                 WAIT FOR BIT_TIME;
             END LOOP;
-            rx <= stop_bit;                          -- stop bit
+            rx <= stop_bit;
             WAIT FOR BIT_TIME;
-            rx <= '1';                               -- back to idle
+            rx <= '1';
 
-            -- end of the stop bit: the byte must be in RDR by now
             IF rdrf /= '1' THEN
                 errors := errors + 1;
                 REPORT "Frame " & INTEGER'IMAGE(n) & ": RDRF was not set" SEVERITY ERROR;
@@ -203,7 +188,7 @@ BEGIN
                        & ", FE = " & STD_LOGIC'IMAGE(fe);
             END IF;
 
-            WAIT FOR 2 * BIT_TIME;                   -- idle gap before the next frame
+            WAIT FOR 2 * BIT_TIME;
         END PROCEDURE send_and_check;
     BEGIN
         rx       <= '1';
@@ -211,19 +196,17 @@ BEGIN
         WAIT FOR 5 * CLK_PERIOD;
         WAIT UNTIL falling_edge(clk);
         resetBar <= '1';
-        WAIT FOR 2 * BIT_TIME;                       -- idle line: nothing must be received
+        WAIT FOR 2 * BIT_TIME;
 
         IF rdrf /= '0' THEN
             errors := errors + 1;
             REPORT "RDRF was set while the line was idle" SEVERITY ERROR;
         END IF;
 
-        -- good frames
         FOR i IN 0 TO N_BYTES-1 LOOP
             send_and_check(MESSAGE(i), '1', i);
         END LOOP;
 
-        -- one frame with a bad stop bit: FE must be raised
         send_and_check(x"55", '0', N_BYTES);
 
         IF errors = 0 THEN

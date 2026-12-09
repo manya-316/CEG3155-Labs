@@ -1,15 +1,5 @@
---------------------------------------------------------------------------------
--- transmitter : UART transmitter (TDR + TSR + transmitter control)
---
--- Puts together the three parts of the transmitter from figure 3:
---   TDR    : regN, holds the byte the CPU wants to send
---   TSR    : shiftRegisterLoad, loaded from TDR and shifted out one bit at a
---            time (its serial input is tied to '1')
---   TX_FSM : the controller, decides when to load and shift
--- It also holds the TDRE flag that goes into SCSR.
--- TDRE flag: the flip-flop actually stores "TDR is full" (the opposite of
--- TDRE), because enARdFF_2 resets to '0' and TDRE has to be '1' after reset.
---------------------------------------------------------------------------------
+-- transmitter : UART transmitter: TDR, TSR, TX_FSM and the TDRE flag (stored as TDR full)
+
 LIBRARY ieee;
 USE ieee.std_logic_1164.ALL;
 
@@ -17,8 +7,8 @@ ENTITY transmitter IS
     PORT (
         i_clock    : IN  STD_LOGIC;
         i_resetBar : IN  STD_LOGIC;
-        i_bclk_en  : IN  STD_LOGIC; -- 1 pulse per bit, from baudRateGen
-        i_loadTDR  : IN  STD_LOGIC; -- CPU writes TDR
+        i_bclk_en  : IN  STD_LOGIC;
+        i_loadTDR  : IN  STD_LOGIC;
         i_data     : IN  STD_LOGIC_VECTOR(7 DOWNTO 0);
         o_tdre     : OUT STD_LOGIC;
         o_txd      : OUT STD_LOGIC
@@ -73,7 +63,7 @@ ARCHITECTURE structural OF transmitter IS
     SIGNAL int_tdre, int_tdrFull, int_flagEnable     : STD_LOGIC;
 BEGIN
 
-    -- TDR: takes the byte from the data bus when the CPU writes it
+    -- TDR
     u_tdr : regN
         GENERIC MAP (N => 8)
         PORT MAP (
@@ -84,7 +74,7 @@ BEGIN
             o_q        => int_tdr
         );
 
-    -- TSR: loaded from TDR, then shifted right once per bit. '1' is shifted in behind the data, so the stop bit is sent after the data.
+    -- TSR, shifts in 1 for the stop bit
     u_tsr : shiftRegisterLoad
         GENERIC MAP (N => 8)
         PORT MAP (
@@ -97,7 +87,7 @@ BEGIN
             o_q        => int_tsr
         );
 
-    -- Transmitter control
+    -- transmitter control
     u_fsm : TX_FSM
         PORT MAP (
             i_clock     => i_clock,
@@ -114,7 +104,7 @@ BEGIN
             TX          => o_txd
         );
 
-    -- TDRE flag, stored as "TDR full":
+    -- TDRE: a write of TDR clears it, TX_FSM sets it
     int_flagEnable <= i_loadTDR OR int_set_tdre;
 
     tdreFF : enARdFF_2

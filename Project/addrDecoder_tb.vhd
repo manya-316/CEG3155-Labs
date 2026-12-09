@@ -1,9 +1,5 @@
---------------------------------------------------------------------------------
 -- addrDecoder_tb
--- Tries all 16 combinations of UART_Select, ADDR[1:0] and R/W-bar and compares
--- the five outputs with table 3 of the project.
--- The run ends by itself and prints PASSED or FAILED in the console.
---------------------------------------------------------------------------------
+
 LIBRARY ieee;
 USE ieee.std_logic_1164.ALL;
 USE ieee.numeric_std.ALL;
@@ -30,11 +26,10 @@ ARCHITECTURE testbench OF addrDecoder_tb IS
     SIGNAL rw   : STD_LOGIC := '0';
     SIGNAL readRDR, loadTDR, readSCSR, readSCCR, loadSCCR : STD_LOGIC;
 
-    -- the five outputs side by side, in this order:
-    -- readRDR, loadTDR, readSCSR, readSCCR, loadSCCR
     SIGNAL outputs : STD_LOGIC_VECTOR(4 DOWNTO 0);
 BEGIN
 
+    -- device under test
     dut : addrDecoder
         PORT MAP (
             i_select   => sel,
@@ -49,9 +44,10 @@ BEGIN
 
     outputs <= readRDR & loadTDR & readSCSR & readSCCR & loadSCCR;
 
+    -- every select/addr/rw combination, compared with table 3
     stimulus : PROCESS
         VARIABLE errors   : INTEGER := 0;
-        VARIABLE inputs   : STD_LOGIC_VECTOR(3 DOWNTO 0);   -- select, addr(1), addr(0), rw
+        VARIABLE inputs   : STD_LOGIC_VECTOR(3 DOWNTO 0);
         VARIABLE expected : STD_LOGIC_VECTOR(4 DOWNTO 0);
     BEGIN
         FOR i IN 0 TO 15 LOOP
@@ -61,17 +57,16 @@ BEGIN
             rw   <= inputs(0);
             WAIT FOR 10 ns;
 
-            -- expected outputs from table 3
             CASE inputs IS
-                WHEN "1001" => expected := "10000";   -- ADDR 00, read  : RDR to the bus
-                WHEN "1000" => expected := "01000";   -- ADDR 00, write : load TDR
-                WHEN "1011" => expected := "00100";   -- ADDR 01, read  : SCSR to the bus
-                WHEN "1010" => expected := "00000";   -- ADDR 01, write : nothing
-                WHEN "1101" => expected := "00010";   -- ADDR 10, read  : SCCR to the bus
-                WHEN "1111" => expected := "00010";   -- ADDR 11, read  : SCCR to the bus
-                WHEN "1100" => expected := "00001";   -- ADDR 10, write : load SCCR
-                WHEN "1110" => expected := "00001";   -- ADDR 11, write : load SCCR
-                WHEN OTHERS => expected := "00000";   -- UART not selected
+                WHEN "1001" => expected := "10000";
+                WHEN "1000" => expected := "01000";
+                WHEN "1011" => expected := "00100";
+                WHEN "1010" => expected := "00000";
+                WHEN "1101" => expected := "00010";
+                WHEN "1111" => expected := "00010";
+                WHEN "1100" => expected := "00001";
+                WHEN "1110" => expected := "00001";
+                WHEN OTHERS => expected := "00000";
             END CASE;
 
             IF outputs /= expected THEN

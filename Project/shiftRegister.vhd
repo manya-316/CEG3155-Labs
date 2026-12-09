@@ -1,17 +1,5 @@
---------------------------------------------------------------------------------
--- shiftRegister : N-bit serial-in / parallel-out right-shift register
---
--- Structural: a chain of N enARdFF_2 flip-flops sharing the global clock.
--- On a rising clock edge with i_shift = '1', the serial input enters at the
--- MSB and every bit moves one position toward the LSB:
---
---      i_d -> [N-1] -> [N-2] -> ... -> [1] -> [0] -> (shifted out)
---
--- Used twice in the keyboard controller:
---   * digital filter    : i_shift = '1', samples the keyboard clock every 10 ns
---   * scan-code register: i_shift = o_shift of the FSM. PS/2 sends the LSB
---     first, so once D0..D7 are in, o_q(7 DOWNTO 0) reads as the scan code.
---------------------------------------------------------------------------------
+-- shiftRegister : N-bit right shift register, i_d enters at the MSB
+
 LIBRARY ieee;
 USE ieee.std_logic_1164.ALL;
 

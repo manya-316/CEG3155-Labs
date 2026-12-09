@@ -1,11 +1,5 @@
---------------------------------------------------------------------------------
--- clk_div : clock divider / tick generator
--- Produces a one-clock-wide enable pulse (o_tick) every G_COUNT cycles of the
--- 100 MHz clock.  The rest of the design stays on the 100 MHz clock and uses
--- o_tick as a clock enable, so there is only one clock domain
---   G_COUNT = 100_000_000 -> 1 Hz tick   (FSM counters / timers, 1 count = 1 s)
---   G_COUNT =   1_000_000 -> 100 Hz tick (debouncer sampling)
---------------------------------------------------------------------------------
+-- clk_div : clock divider, one-clock tick every G_COUNT clocks
+
 LIBRARY ieee;
 USE ieee.std_logic_1164.ALL;
 
